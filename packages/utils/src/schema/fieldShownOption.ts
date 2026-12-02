@@ -332,13 +332,15 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
   rootSchema: S,
   data: unknown,
 ): { views: S[]; written: number[] | undefined } {
+  // A list offered as the field's own stands for itself
   const written =
-    retrieved &&
-    writtenIndices<S>(
-      retrieved.map((entry) => builtFrom<S>(entry, rootSchema)),
-      options,
-      rootSchema,
-    );
+    retrieved && retrieved !== options
+      ? writtenIndices<S>(
+          retrieved.map((entry) => builtFrom<S>(entry, rootSchema)),
+          options,
+          rootSchema,
+        )
+      : undefined;
   const offered = written && retrieved ? retrieved : options;
   return {
     // An option reaching a `$ref` that names nothing can't be retrieved, so it is scored as written, which reads it as

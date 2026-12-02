@@ -3,7 +3,25 @@ import {
   additionalPropertiesKeyword,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import { ADDITIONAL_PROPERTY_FLAG, DEPENDENCIES_KEY, GUESSED_TYPE_FLAG, RJSF_REF_CYCLE_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ADDITIONAL_PROPERTY_FLAG,
+  ALL_OF_KEY,
+  ANY_OF_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  ELSE_KEY,
+  GUESSED_TYPE_FLAG,
+  IF_KEY,
+  NOT_KEY,
+  ONE_OF_KEY,
+  PATTERN_PROPERTIES_KEY,
+  REF_KEY,
+  RJSF_REF_CYCLE_KEY,
+  THEN_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
+} from '../constants.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -25,10 +43,13 @@ import type {
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
+import { isHandedOut } from './graph/handedOut.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
 import retrieveSchema, { expandRefCycle, getValidationTarget, joinOptionExtraKeys } from './retrieveSchema.ts';
+import { EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
 
 /** Returns true when a form value is considered empty: null/undefined/'', an empty array, or a plain
  * object whose every own value is itself empty (recursive). Scalars like `0` and `false` are not empty.
@@ -55,6 +76,51 @@ function dataOf<T>(value: unknown): T | undefined;
 function dataOf(value: unknown): unknown {
   return value;
 }
+
+/** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
+const MERGING_KEYWORDS = new Set([
+  REF_KEY,
+  ALL_OF_KEY,
+  ANY_OF_KEY,
+  ONE_OF_KEY,
+  IF_KEY,
+  THEN_KEY,
+  ELSE_KEY,
+  NOT_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  ADDITIONAL_PROPERTIES_KEY,
+  PATTERN_PROPERTIES_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
+]);
+
+/** Whether `schema` holds any of `MERGING_KEYWORDS` */
+function mergesAny(schema: object): boolean {
+  for (const key in schema) {
+    if (MERGING_KEYWORDS.has(key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Where a field sits in the data: the key it has in its parent, which sits at `parent`; undefined at the root. The walk
+ * spells a field's path out only where the option it shows is asked for
+ */
+type Place = { readonly parent: Place; readonly key: string | number } | undefined;
+
+/** The path to `place` */
+function pathOf(place: Place): FieldPathList {
+  const path: FieldPathList = [];
+  for (let at = place; at; at = at.parent) {
+    path.unshift(at.key);
+  }
+  return path;
+}
+
+/** The types whose field renders fields of its own for the values in it */
+const CONTAINER_TYPES = new Set(['object', 'array']);
 
 /** Returns what two fields rendering the same value each kept of it, together: an object both kept takes the keys
  * either kept, and an array the items either kept
@@ -112,17 +178,17 @@ export default function omitExtraData<
     closed: boolean;
   }
 
-  /** The names the field that kept each object requires of it */
+  /** The names the field that kept each object requires of it, for the objects an optional field kept */
   const requiredOfKept = new WeakMap<object, readonly string[]>();
 
   function omit(
     fieldSchema: unknown,
     data: unknown,
-    path: FieldPathList,
+    place: Place,
     required: boolean,
     shownAbove: readonly unknown[] = [],
   ): unknown {
-    const kept = keep(fieldSchema, data, path, shownAbove);
+    const kept = keep(fieldSchema, data, place, shownAbove, !required);
     if (required || !isObject(kept)) {
       return kept;
     }
@@ -147,12 +213,43 @@ export default function omitExtraData<
     return target?.kind === 'boolean' && !target.value;
   }
 
+  /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
+   * declaration, which merges nothing in and stubs no extra keys, and it is no option or extra key of a field above.
+   * Most fields of a long list are such leaves and plain objects, which then skip building a plan per value
+   */
+  function rendersAsWritten(fieldSchema: S): boolean {
+    if (
+      mergesAny(fieldSchema) ||
+      hasSchemaMarker(fieldSchema, RJSF_REF_CYCLE_KEY) ||
+      hasSchemaMarker(fieldSchema, ADDITIONAL_PROPERTY_FLAG)
+    ) {
+      return false;
+    }
+    const provenance = provenanceOf<S>(fieldSchema);
+    let declaration: unknown = fieldSchema;
+    if (provenance) {
+      const { seeds, optionOf, declared, stubsOwnExtraKeys, extraKey, graph } = provenance;
+      if (!isHandedOut(fieldSchema) || seeds.length !== 1 || optionOf || declared || stubsOwnExtraKeys || extraKey) {
+        return false;
+      }
+      const node = graph.node(seeds[0].node);
+      /* v8 ignore next -- a field declared as a boolean is handed out as that boolean, so a handed-out object is planned from an object */
+      declaration = node.kind === 'schema' ? node.raw : undefined;
+    }
+    return (
+      isObject(declaration) &&
+      (declaration === fieldSchema || !mergesAny(declaration)) &&
+      !absentKeywordAllows<S, F>(context, fieldSchema)
+    );
+  }
+
   /** Keeps what the field of `fieldSchema` renders of `data` */
   function keep(
     fieldSchema: unknown,
     data: unknown,
-    path: FieldPathList,
+    place: Place,
     shownAbove: readonly unknown[],
+    dropsEmpty: boolean,
     above?: Above,
   ): unknown {
     if (data === undefined || fieldSchema === false) {
@@ -161,7 +258,12 @@ export default function omitExtraData<
     if (!isSchemaObject<S>(fieldSchema)) {
       return data;
     }
-    if (namesFalse(fieldSchema)) {
+    const asWritten = rendersAsWritten(fieldSchema);
+    // A field rendered as written merges nothing in, so one of a primitive type renders its whole value
+    if (asWritten && typeof fieldSchema.type === 'string' && !CONTAINER_TYPES.has(fieldSchema.type)) {
+      return data;
+    }
+    if (!asWritten && namesFalse(fieldSchema)) {
       return undefined;
     }
     // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
@@ -170,7 +272,7 @@ export default function omitExtraData<
       return data;
     }
     const field = expanded(fieldSchema);
-    const retrieved = retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
+    const retrieved = asWritten ? field : retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
     const { not } = retrieved;
     if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
       return undefined;
@@ -191,7 +293,16 @@ export default function omitExtraData<
     let option: S | undefined;
     let optionIndex = -1;
     if (written) {
-      const index = fieldShownOption<S, F>(context, fieldState, path, retrieved, written, rootSchema, data, written);
+      const index = fieldShownOption<S, F>(
+        context,
+        fieldState,
+        pathOf(place),
+        retrieved,
+        written,
+        rootSchema,
+        data,
+        written,
+      );
       // An index naming no option, as -1 does for none shown, keeps nothing the options describe; a `false` option
       // declares nothing to judge the data by, so it keeps the data as it is
       if (index < 0) {
@@ -209,10 +320,10 @@ export default function omitExtraData<
       );
       optionIndex = index;
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
-        const place = getValidationTarget<S>(option, rootSchema).$ref;
-        return place !== undefined && shownAbove.includes(place)
+        const ref = getValidationTarget<S>(option, rootSchema).$ref;
+        return ref !== undefined && shownAbove.includes(ref)
           ? data
-          : keep(getRenderedOptionSchema<S>(retrieved, option), data, path, [...shownAbove, place], {
+          : keep(getRenderedOptionSchema<S>(retrieved, option), data, place, [...shownAbove, ref], dropsEmpty, {
               isDeclared: declaredKeys(field, option, isObject(data) ? data : {}, above?.isDeclared),
               closed: above?.closed === true || retrieved.additionalProperties === false,
             });
@@ -225,7 +336,7 @@ export default function omitExtraData<
       return data;
     }
     if (type === 'array') {
-      return Array.isArray(data) ? omitItems(retrieved, data, path) : undefined;
+      return Array.isArray(data) ? omitItems(retrieved, data, place) : undefined;
     }
     if (type !== 'object') {
       return data;
@@ -240,23 +351,23 @@ export default function omitExtraData<
       : retrieved;
     const isDeclared = declaredKeys(field, option, data, above?.isDeclared);
     const closed = above?.closed === true || retrieved.additionalProperties === false;
-    let ownKept: unknown = omitProperties(own, option, data, path, isDeclared, closed);
+    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed);
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own
     for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
-      ownKept = keptByEither(ownKept, keep(entry, data, path, shownAbove, { isDeclared, closed }));
+      ownKept = keptByEither(ownKept, keep(entry, data, place, shownAbove, false, { isDeclared, closed }));
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
     const kept = option
       ? keptByEither(
           ownKept,
-          keep(getRenderedOptionSchema<S>(retrieved, option), data, path, shownAbove, {
+          keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, false, {
             isDeclared: (key) => isDeclared(key) || declaredKeys(option, undefined, data)(key),
             closed,
           }),
         )
       : ownKept;
-    if (isObject(kept)) {
+    if (dropsEmpty && isObject(kept)) {
       requiredOfKept.set(kept, [...(own.required ?? []), ...(option?.required ?? [])]);
     }
     return kept;
@@ -275,15 +386,20 @@ export default function omitExtraData<
     if (declaredAbove) {
       return declaredAbove;
     }
-    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    return (key) =>
-      declaresUnconditionally<S>(graph, node, key) ||
-      scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
-        graph
-          .subschemas(id, DEPENDENCIES_KEY)
-          .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
-      ) ||
-      Object.hasOwn(option?.properties ?? {}, key);
+    let found: ReturnType<typeof nodeOfSchema<S>> | undefined;
+    return (key) => {
+      found ??= nodeOfSchema<S>(field, rootSchema);
+      const { graph, node } = found;
+      return (
+        declaresUnconditionally<S>(graph, node, key) ||
+        scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
+          graph
+            .subschemas(id, DEPENDENCIES_KEY)
+            .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
+        ) ||
+        Object.hasOwn(option?.properties ?? {}, key)
+      );
+    };
   }
 
   /** Keeps the keys of `data` the object field of `own` renders a field for and its extra-key keywords take, each as
@@ -295,15 +411,21 @@ export default function omitExtraData<
     own: S,
     option: S | undefined,
     data: GenericObjectType,
-    path: FieldPathList,
+    place: Place,
     isDeclared: (key: string) => boolean,
     closed: boolean,
   ): GenericObjectType {
-    const keywords = option ? joinOptionExtraKeys<S>(own, option) : own;
+    // An option holding no extra-key keyword joins nothing to the object's
+    const keywords =
+      option && EXTRA_KEY_KEYWORDS.some((keyword) => Reflect.get(option, keyword) !== undefined)
+        ? joinOptionExtraKeys<S>(own, option)
+        : own;
     const extra = absentKeywordAllows<S, F>(context, keywords) ? true : additionalPropertiesKeyword<S>(keywords);
-    const byPattern = (key: string) => Object.keys(getMatchingPatternProperties<S>(keywords, key)).length > 0;
+    const patterned = isObject(keywords.patternProperties) && Object.keys(keywords.patternProperties).length > 0;
+    const byPattern = (key: string) =>
+      patterned && Object.keys(getMatchingPatternProperties<S>(keywords, key)).length > 0;
     const patternForbids = (key: string) =>
-      Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
+      patterned && Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
     const takes = (key: string, property: unknown) =>
       hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
@@ -312,7 +434,7 @@ export default function omitExtraData<
     const kept: GenericObjectType = {};
     for (const [key, property] of Object.entries(own.properties ?? {})) {
       if (Object.hasOwn(data, key) && !patternForbids(key) && takes(key, property)) {
-        const value = omit(property, data[key], [...path, key], required.has(key));
+        const value = omit(property, data[key], { parent: place, key }, required.has(key));
         if (value !== undefined) {
           setOwn(kept, key, value);
         }
@@ -324,17 +446,19 @@ export default function omitExtraData<
   /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe, up to a `false`
    * one, and those after them that its rest-items keyword describes; a list keeps every item, as its `items` keeps it
    */
-  function omitItems(arraySchema: S, data: unknown[], path: FieldPathList): unknown[] {
+  function omitItems(arraySchema: S, data: unknown[], place: Place): unknown[] {
     const { items, prefixItems } = arraySchema;
     const tuple = Array.isArray(prefixItems) ? prefixItems : items;
     if (!Array.isArray(tuple)) {
-      return items === undefined ? data : data.map((item, i) => omit(items, item, [...path, i], true));
+      return items === undefined ? data : data.map((item, i) => omit(items, item, { parent: place, key: i }, true));
     }
     const rest = arraySchema[getRestItemsKeyword<S>(arraySchema)];
     const openLength = getOpenPrefixLength<S>(arraySchema);
     const length = !rest || openLength < tuple.length ? Math.min(openLength, data.length) : data.length;
-    return data.slice(0, length).map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, [...path, i], true));
+    return data
+      .slice(0, length)
+      .map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, { parent: place, key: i }, true));
   }
 
-  return dataOf<T>(omit(schema, formData, [], true));
+  return dataOf<T>(omit(schema, formData, undefined, true));
 }
