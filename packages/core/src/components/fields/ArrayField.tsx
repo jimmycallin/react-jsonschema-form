@@ -287,13 +287,15 @@ function getArrayWidgetLabelProps<
   );
 }
 
-/** Renders an array as a set of checkboxes using the 'select' widget
+/** Renders an array as one widget: the one its uiSchema names, else `defaultWidget`, its options those of the uiSchema
+ * along with `extraOptions`
  */
-function ArrayAsMultiSelect<
-  T = unknown,
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType,
->(props: ArrayAsFieldProps<T[], S, F>) {
+function renderArrayWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  props: ArrayAsFieldProps<T[], S, F>,
+  items: T[],
+  defaultWidget?: string,
+  extraOptions?: Pick<UIOptionsType<T[], S, F>, 'enumOptions'>,
+) {
   const {
     schema,
     id,
@@ -313,11 +315,54 @@ function ArrayAsMultiSelect<
     onSelectChange,
     htmlName,
   } = props;
+  const { widgets, globalUiOptions } = registry;
+  const {
+    widget = defaultWidget,
+    title: uiTitle,
+    placeholder,
+    ...options
+  } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
+  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
+  const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
+  return (
+    <Widget
+      id={id}
+      name={name}
+      multiple
+      onChange={onSelectChange}
+      onBlur={onBlur}
+      onFocus={onFocus}
+      options={extraOptions ? { ...options, ...extraOptions } : options}
+      schema={schema}
+      uiSchema={uiSchema}
+      registry={registry}
+      value={items}
+      disabled={disabled}
+      readonly={readonly}
+      hideError={hideError}
+      required={required}
+      {...labelProps}
+      placeholder={placeholder}
+      autofocus={autofocus}
+      {...getWidgetErrorProps<T, S, F>(rawErrors)}
+      presentation={presentation}
+      htmlName={htmlName}
+    />
+  );
+}
+
+/** Renders an array as a set of checkboxes using the 'select' widget
+ */
+function ArrayAsMultiSelect<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(props: ArrayAsFieldProps<T[], S, F>) {
+  const { schema, uiSchema, registry } = props;
   // A `null` held by a `type` list naming `array` is no selection, where the widget would read it as one and keep it
   // beside the option checked. Any other value that isn't an array is the one selection it holds
   const items: T[] = props.formData ?? [];
-  const { widgets, schemaUtils, globalUiOptions } = registry;
-  const itemsSchema = schemaUtils.retrieveSchema(schema.items as S, items);
+  const itemsSchema = registry.schemaUtils.retrieveSchema(schema.items as S, items);
   // For computing `enumOptions`, fallback to the array property's uiSchema if there is no `items` schema
   // Avoids a breaking change reported in https://github.com/rjsf-team/react-jsonschema-form/issues/4985
   const itemsUiSchema = (uiSchema?.items ?? uiSchema) as UiSchema<T[], S, F>;
@@ -327,39 +372,7 @@ function ArrayAsMultiSelect<
     [itemsUiSchema, itemsSchema, registry.rootSchema],
   );
   const enumOptions = optionsList<T[], S, F>(itemsSchema, orderedItemsUiSchema);
-  const {
-    widget = ARRAY_MODE_DEFAULT_WIDGETS.multiSelect,
-    title: uiTitle,
-    placeholder,
-    ...options
-  } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
-  const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
-  return (
-    <Widget
-      id={id}
-      name={name}
-      multiple
-      onChange={onSelectChange}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      options={{ ...options, enumOptions }}
-      schema={schema}
-      uiSchema={uiSchema}
-      registry={registry}
-      value={items}
-      disabled={disabled}
-      readonly={readonly}
-      hideError={hideError}
-      required={required}
-      {...labelProps}
-      placeholder={placeholder}
-      autofocus={autofocus}
-      {...getWidgetErrorProps<T, S, F>(rawErrors)}
-      presentation={presentation}
-      htmlName={htmlName}
-    />
-  );
+  return renderArrayWidget<T, S, F>(props, items, ARRAY_MODE_DEFAULT_WIDGETS.multiSelect, { enumOptions });
 }
 
 /** Renders an array using the custom widget provided by the user in the `uiSchema`
@@ -369,55 +382,8 @@ function ArrayAsCustomWidget<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: ArrayAsFieldProps<T[], S, F>) {
-  const {
-    schema,
-    id,
-    uiSchema,
-    disabled = false,
-    readonly = false,
-    autofocus = false,
-    required = false,
-    hideError,
-    onBlur,
-    onFocus,
-    formData: items = [],
-    registry,
-    // oxlint-disable-next-line typescript/no-deprecated -- handed on to its widget, for one that doesn't read `presentation`
-    rawErrors,
-    presentation,
-    name,
-    onSelectChange,
-    htmlName,
-  } = props;
-  const { widgets, globalUiOptions } = registry;
-  const { widget, title: uiTitle, placeholder, ...options } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
-  const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
-  return (
-    <Widget
-      id={id}
-      name={name}
-      multiple
-      onChange={onSelectChange}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      options={options}
-      schema={schema}
-      uiSchema={uiSchema}
-      registry={registry}
-      value={items}
-      disabled={disabled}
-      readonly={readonly}
-      hideError={hideError}
-      required={required}
-      {...labelProps}
-      placeholder={placeholder}
-      autofocus={autofocus}
-      {...getWidgetErrorProps<T, S, F>(rawErrors)}
-      presentation={presentation}
-      htmlName={htmlName}
-    />
-  );
+  const { formData: items = [] } = props;
+  return renderArrayWidget<T, S, F>(props, items);
 }
 
 /** Renders an array of files using the `FileWidget`
@@ -427,60 +393,8 @@ function ArrayAsFiles<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: ArrayAsFieldProps<T[], S, F>) {
-  const {
-    schema,
-    uiSchema,
-    id,
-    name,
-    disabled = false,
-    readonly = false,
-    autofocus = false,
-    required = false,
-    onBlur,
-    onFocus,
-    registry,
-    formData: items = [],
-    // oxlint-disable-next-line typescript/no-deprecated -- handed on to its widget, for one that doesn't read `presentation`
-    rawErrors,
-    presentation,
-    hideError,
-    onSelectChange,
-    htmlName,
-  } = props;
-  const { widgets, globalUiOptions } = registry;
-  const {
-    widget = ARRAY_MODE_DEFAULT_WIDGETS.files,
-    title: uiTitle,
-    placeholder,
-    ...options
-  } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
-  const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
-  return (
-    <Widget
-      options={options}
-      id={id}
-      name={name}
-      multiple
-      onChange={onSelectChange}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      schema={schema}
-      uiSchema={uiSchema}
-      value={items}
-      disabled={disabled}
-      readonly={readonly}
-      hideError={hideError}
-      required={required}
-      registry={registry}
-      autofocus={autofocus}
-      {...getWidgetErrorProps<T, S, F>(rawErrors)}
-      presentation={presentation}
-      {...labelProps}
-      placeholder={placeholder}
-      htmlName={htmlName}
-    />
-  );
+  const { formData: items = [] } = props;
+  return renderArrayWidget<T, S, F>(props, items, ARRAY_MODE_DEFAULT_WIDGETS.files);
 }
 
 /** An item's errors as `ItemSchemaField` takes them. It comes from a registry typed for the array, so it takes a single
@@ -895,18 +809,36 @@ interface InternalArrayFieldProps<
   handleReorderItems: (event: ArrayButtonEvent, index: number, newIndex: number) => void;
 }
 
-/** Renders a normal array without any limitations of length
+/** The props of `ArrayFieldItem` */
+type ArrayFieldItemProps<T, S extends StrictRJSFSchema, F extends FormContextType> = Parameters<
+  typeof ArrayFieldItemInner<T, S, F>
+>[0];
+
+/** The props of the `ArrayFieldTemplate` of an array rendered as its items: those `NormalArray` and `FixedArray` share,
+ * along with each item's `itemProps()`
  */
-function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+function arrayTemplateProps<T, S extends StrictRJSFSchema, F extends FormContextType>(
   props: InternalArrayFieldProps<T, S, F>,
-) {
+  uiOptions: UIOptionsType<T[], S, F>,
+  renderOptionalField: boolean,
+  { canAdd, addsItem, onAddClick }: ReturnType<typeof useAddRule<T, S, F>>,
+  itemNames: (string | undefined)[] | undefined,
+  className: string,
+  formData: T[] | undefined,
+  itemProps: (
+    index: number,
+    item: T[],
+  ) => Pick<
+    ArrayFieldItemProps<T, S, F>,
+    'rawItemSchema' | 'itemUiSchema' | 'canAddAfter' | 'canRemove' | 'canMoveUp' | 'canMoveDown'
+  >,
+): ArrayFieldTemplateProps<T[], S, F> {
   const {
     schema,
     uiSchema = EMPTY_UI_SCHEMA,
     errorSchema,
     fieldPath,
     id,
-    formData: formDataFromProps,
     name,
     title,
     disabled = false,
@@ -928,74 +860,44 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
     presentation,
   } = props;
   const fieldTitle = schema.title || title || name;
-  const { schemaUtils, fields, formContext, globalUiOptions } = registry;
-  const { OptionalDataControlsField } = fields;
-  const uiOptions = useMemo(() => getUiOptions<T[], S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
-  // Memoize schemaItems to avoid a new `{}` object identity on every render (which would bust retrieveSchema cache)
-  const schemaItems: S = useMemo(() => (isObject(schema.items) ? (schema.items as S) : ({} as S)), [schema.items]);
-  const itemsSchema: S = useMemo(() => schemaUtils.retrieveSchema(schemaItems), [schemaUtils, schemaItems]);
-  const formData = useMemo(() => keyedToPlainFormData<T>(keyedFormData), [keyedFormData]);
-  const itemNames = useItemNames<T, S, F>(keyedFormData, registry, schema, uiOptions);
-  const renderOptionalField = shouldRenderOptionalField<T[], S, F>(registry, schema, required, uiSchema, fieldPath);
-  const hasFormData = isFormDataAvailable<T[]>(formDataFromProps);
-  const { canAdd, addsItem, onAddClick } = useAddRule<T, S, F>(
-    schema,
-    uiOptions,
-    false,
-    !renderOptionalField || hasFormData,
-    formData.length,
-    disabled || readonly,
-    handleAddItem,
-  );
-  const actualFormData = hasFormData ? keyedFormData : [];
-  const extraClass = renderOptionalField ? ' rjsf-optional-array-field' : '';
-  const optionalDataControl = renderOptionalField ? <OptionalDataControlsField {...props} /> : undefined;
-  const arrayProps: ArrayFieldTemplateProps<T[], S, F> = {
+  const { OptionalDataControlsField } = registry.fields;
+  const actualFormData = isFormDataAvailable<T[]>(props.formData) ? keyedFormData : [];
+  return {
     canAdd,
     presentation,
-    items: actualFormData.map((keyedItem, index: number) => {
-      const { key, item } = keyedItem;
-      // While we are actually dealing with a single item of type T, the types require a T[], so cast
-      const itemCast = item as unknown as T[];
-      const itemErrorSchema = errorSchema?.[index];
-
-      // Compute the item UI schema using the helper method
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath);
-
-      const itemProps = {
-        itemKey: key,
-        index,
-        name: name && `${name}-${index}`,
-        registry,
-        uiOptions,
-        parentUiSchema: uiSchema,
-        hideError,
-        readonly,
-        disabled,
-        required,
-        title: fieldTitle ? `${fieldTitle}-${index + 1}` : undefined,
-        itemName: itemNames?.[index],
-        canAdd,
-        addsItem,
-        canMoveUp: index > 0,
-        canMoveDown: index < formData.length - 1,
-        rawItemSchema: schemaItems,
-        parentFieldPath: fieldPath,
-        itemErrorSchema,
-        itemData: itemCast,
-        itemUiSchema,
-        autofocus: autofocus && index === 0,
-        onBlur,
-        onFocus,
-        handleAddItem,
-        handleCopyItem,
-        handleRemoveItem,
-        handleReorderItems,
-        onChange,
-      };
-      return <ArrayFieldItem key={key} {...itemProps} />;
-    }),
-    className: `rjsf-field rjsf-field-array rjsf-field-array-of-${String(itemsSchema.type)}${extraClass}`,
+    items: actualFormData.map(({ key, item }, index) => (
+      <ArrayFieldItem
+        key={key}
+        itemKey={key}
+        index={index}
+        name={name && `${name}-${index}`}
+        registry={registry}
+        uiOptions={uiOptions}
+        parentUiSchema={uiSchema}
+        hideError={hideError}
+        readonly={readonly}
+        disabled={disabled}
+        required={required}
+        title={fieldTitle ? `${fieldTitle}-${index + 1}` : undefined}
+        itemName={itemNames?.[index]}
+        canAdd={canAdd}
+        addsItem={addsItem}
+        parentFieldPath={fieldPath}
+        itemErrorSchema={errorSchema?.[index]}
+        // While we are actually dealing with a single item of type T, the types require a T[], so cast
+        itemData={item as unknown as T[]}
+        autofocus={autofocus && index === 0}
+        onBlur={onBlur}
+        onFocus={onFocus}
+        handleAddItem={handleAddItem}
+        handleCopyItem={handleCopyItem}
+        handleRemoveItem={handleRemoveItem}
+        handleReorderItems={handleReorderItems}
+        onChange={onChange}
+        {...itemProps(index, item as unknown as T[])}
+      />
+    )),
+    className: `${className}${renderOptionalField ? ' rjsf-optional-array-field' : ''}`,
     disabled,
     id,
     uiSchema,
@@ -1009,8 +911,59 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
     errorSchema,
     ...getContainerErrorProps<T[], S, F>(rawErrors, hideError),
     registry,
-    optionalDataControl,
+    optionalDataControl: renderOptionalField ? <OptionalDataControlsField {...props} /> : undefined,
   };
+}
+
+/** Renders a normal array without any limitations of length
+ */
+function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  props: InternalArrayFieldProps<T, S, F>,
+) {
+  const {
+    schema,
+    uiSchema = EMPTY_UI_SCHEMA,
+    fieldPath,
+    formData: formDataFromProps,
+    disabled = false,
+    readonly = false,
+    required = false,
+    registry,
+    keyedFormData,
+    handleAddItem,
+  } = props;
+  const { schemaUtils, formContext, globalUiOptions } = registry;
+  const uiOptions = useMemo(() => getUiOptions<T[], S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
+  // Memoize schemaItems to avoid a new `{}` object identity on every render (which would bust retrieveSchema cache)
+  const schemaItems: S = useMemo(() => (isObject(schema.items) ? (schema.items as S) : ({} as S)), [schema.items]);
+  const itemsSchema: S = useMemo(() => schemaUtils.retrieveSchema(schemaItems), [schemaUtils, schemaItems]);
+  const formData = useMemo(() => keyedToPlainFormData<T>(keyedFormData), [keyedFormData]);
+  const itemNames = useItemNames<T, S, F>(keyedFormData, registry, schema, uiOptions);
+  const renderOptionalField = shouldRenderOptionalField<T[], S, F>(registry, schema, required, uiSchema, fieldPath);
+  const addRule = useAddRule<T, S, F>(
+    schema,
+    uiOptions,
+    false,
+    !renderOptionalField || isFormDataAvailable<T[]>(formDataFromProps),
+    formData.length,
+    disabled || readonly,
+    handleAddItem,
+  );
+  const arrayProps = arrayTemplateProps<T, S, F>(
+    props,
+    uiOptions,
+    renderOptionalField,
+    addRule,
+    itemNames,
+    `rjsf-field rjsf-field-array rjsf-field-array-of-${String(itemsSchema.type)}`,
+    formData,
+    (index, item) => ({
+      canMoveUp: index > 0,
+      canMoveDown: index < formData.length - 1,
+      rawItemSchema: schemaItems,
+      itemUiSchema: getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath),
+    }),
+  );
 
   const { ArrayFieldTemplate: Template } = getTemplates<T[], S, F>(registry, uiOptions);
   return <Template {...arrayProps} />;
@@ -1025,37 +978,19 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     schema,
     uiSchema = EMPTY_UI_SCHEMA,
     formData,
-    errorSchema,
     fieldPath,
-    id,
-    name,
-    title,
     disabled = false,
     readonly = false,
-    autofocus = false,
     required = false,
-    hideError = false,
     registry,
-    onBlur,
-    onFocus,
-    // oxlint-disable-next-line typescript/no-deprecated -- handed on to its template and items, for those that don't read `presentation`
-    rawErrors,
     keyedFormData,
-    onChange,
     handleAddItem,
-    handleCopyItem,
-    handleRemoveItem,
-    handleReorderItems,
-    presentation,
   } = props;
   // A `type` list naming `array` alongside another type can hold a `null` or a value of that other type here
   let items: T[] = Array.isArray(props.formData) ? props.formData : [];
-  const fieldTitle = schema.title || title || name;
-  const { fields, formContext, globalUiOptions } = registry;
+  const { formContext, globalUiOptions } = registry;
   const uiOptions = useMemo(() => getUiOptions<T[], S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
-  const { OptionalDataControlsField } = fields;
   const renderOptionalField = shouldRenderOptionalField<T[], S, F>(registry, schema, required, uiSchema, fieldPath);
-  const hasFormData = isFormDataAvailable<T[]>(formData);
   // A `false` position allows no item, so the fields stop before it
   const tupleLength = getOpenPrefixLength<S>(schema);
 
@@ -1063,87 +998,41 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
     // to make sure at least all fixed items are generated
     items = items.concat(new Array(tupleLength - items.length));
   }
-  const actualFormData = hasFormData ? keyedFormData : [];
-  const extraClass = renderOptionalField ? ' rjsf-optional-array-field' : '';
-  const optionalDataControl = renderOptionalField ? <OptionalDataControlsField {...props} /> : undefined;
 
   // These are the props passed into the render function
-  const { canAdd, addsItem, onAddClick } = useAddRule<T, S, F>(
+  const addRule = useAddRule<T, S, F>(
     schema,
     uiOptions,
     true,
-    !renderOptionalField || hasFormData,
+    !renderOptionalField || isFormDataAvailable<T[]>(formData),
     items.length,
     disabled || readonly,
     handleAddItem,
   );
   const itemNames = useItemNames<T, S, F>(keyedFormData, registry, schema, uiOptions, tupleLength);
-  const arrayProps: ArrayFieldTemplateProps<T[], S, F> = {
-    canAdd,
-    presentation,
-    className: `rjsf-field rjsf-field-array rjsf-field-array-fixed-items${extraClass}`,
-    disabled,
-    id,
+  const arrayProps = arrayTemplateProps<T, S, F>(
+    props,
+    uiOptions,
+    renderOptionalField,
+    addRule,
+    itemNames,
+    'rjsf-field rjsf-field-array rjsf-field-array-fixed-items',
     formData,
-    items: actualFormData.map((keyedItem, index) => {
-      const { key, item } = keyedItem;
-      // While we are actually dealing with a single item of type T, the types require a T[], so cast
-      const itemCast = item as unknown as T[];
+    (index, item) => {
       const additional = index >= tupleLength;
       const describedItem = getItemSchema<S>(schema, index);
-      const rawItemSchema = isSchemaObject<S>(describedItem) ? describedItem : ({} as S);
-      // A position reads its `prefixItems` or `items` entry, and an item past the tuple its `items` or `additionalItems`
-      // uiSchema, mirroring the keyword that describes it
-      const itemUiSchema = getItemUiSchemaForItem<T[], S, F>(uiSchema, itemCast, index, formContext, fieldPath, schema);
-      const itemErrorSchema = errorSchema?.[index];
-
-      const itemProps = {
-        index,
-        itemKey: key,
-        name: name && `${name}-${index}`,
-        registry,
-        uiOptions,
-        parentUiSchema: uiSchema,
-        hideError,
-        readonly,
-        disabled,
-        required,
-        title: fieldTitle ? `${fieldTitle}-${index + 1}` : undefined,
-        itemName: itemNames?.[index],
-        canAdd,
-        addsItem,
+      return {
         canAddAfter: index >= tupleLength - 1,
         canRemove: additional,
         canMoveUp: index >= tupleLength + 1,
         canMoveDown: additional && index < items.length - 1,
-        rawItemSchema,
-        itemData: itemCast,
-        itemUiSchema,
-        parentFieldPath: fieldPath,
-        itemErrorSchema,
-        autofocus: autofocus && index === 0,
-        onBlur,
-        onFocus,
-        onChange,
-        handleAddItem,
-        handleCopyItem,
-        handleRemoveItem,
-        handleReorderItems,
+        rawItemSchema: isSchemaObject<S>(describedItem) ? describedItem : ({} as S),
+        // A position reads its `prefixItems` or `items` entry, and an item past the tuple its `items` or
+        // `additionalItems` uiSchema, mirroring the keyword that describes it
+        itemUiSchema: getItemUiSchemaForItem<T[], S, F>(uiSchema, item, index, formContext, fieldPath, schema),
       };
-      return <ArrayFieldItem key={key} {...itemProps} />;
-    }),
-    onAddClick,
-    readonly,
-    hideError,
-    required: templateMarksRequired<T[], S, F>({ required, presentation }),
-    registry,
-    schema,
-    uiSchema,
-    title: getContainerHeading<T[], S, F>(presentation, schema, uiOptions, uiOptions.title || fieldTitle),
-    errorSchema,
-    ...getContainerErrorProps<T[], S, F>(rawErrors, hideError),
-    optionalDataControl,
-  };
+    },
+  );
 
   const { ArrayFieldTemplate: Template } = getTemplates<T[], S, F>(registry, uiOptions);
   return <Template {...arrayProps} />;
