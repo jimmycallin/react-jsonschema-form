@@ -50,7 +50,12 @@ import LayoutGridField, {
 import type { LayoutGridFieldProps } from '../src/components/fields/LayoutGridField.tsx';
 import { getTestRegistry } from '../src/testing.ts';
 import { SAMPLE_SCHEMA, sampleUISchema, SIMPLE_ONEOF, SIMPLE_ONEOF_OPTIONS } from './testData/layoutData.ts';
-import { createFormComponent, setupConsoleErrorSuppression, setupConsoleWarnSuppression } from './testUtils.tsx';
+import {
+  createLayoutFormComponent,
+  LAYOUT_FIELDS,
+  setupConsoleErrorSuppression,
+  setupConsoleWarnSuppression,
+} from './testUtils.tsx';
 
 const ColumnWidth3 = 'col-xs-3';
 const ColumnWidth4 = 'col-xs-4';
@@ -702,6 +707,7 @@ const LOOKUP_MAP: Record<string, string | ((props: FieldProps) => ReactElement)>
 };
 
 const REGISTRY_FIELDS = {
+  ...LAYOUT_FIELDS,
   SchemaField: FakeSchemaField,
   LayoutMultiSchemaField: FakeSchemaField,
 };
@@ -1801,7 +1807,7 @@ describe('LayoutGridField', () => {
     expect(screen.getByTestId(LayoutGridField.TEST_IDS.uiComponent)).toBeInTheDocument();
   });
   test('renders nothing for a cell whose name is an object and has no render, rather than the parent again', () => {
-    const { node } = createFormComponent({
+    const { node } = createLayoutFormComponent({
       schema: { type: 'object', properties: { foo: { type: 'string' }, bar: { type: 'string' } } },
       uiSchema: {
         'ui:field': 'LayoutGridField',
@@ -2300,13 +2306,13 @@ describe('a span on a ui:row', () => {
   });
 
   test('warns that it is ignored', () => {
-    createFormComponent({ schema, uiSchema: gridUiSchema({ span: 6 }) });
+    createLayoutFormComponent({ schema, uiSchema: gridUiSchema({ span: 6 }) });
     expect(consoleWarnSuppression.consoleSpy).toHaveBeenCalledWith(
       'span on a ui:row in "root" is ignored, since span sizes a ui:col or ui:columns rather than a row. [row-span-ignored]',
     );
   });
   test('warns once for an array whose every item renders the same uiSchema entry', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: { type: 'array', items: schema },
       uiSchema: { items: gridUiSchema({ span: 6 }) },
       initialFormData: [{}, {}],
@@ -2321,7 +2327,7 @@ describe('a span on a ui:row', () => {
     ]);
   });
   test('warns once for an object whose every extra key renders the same uiSchema entry', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: { type: 'object', additionalProperties: schema },
       uiSchema: { additionalProperties: gridUiSchema({ span: 6 }) },
       initialFormData: { a: {}, b: {} },
@@ -2336,7 +2342,7 @@ describe('a span on a ui:row', () => {
     ]);
   });
   test("warns apart for the same mistake in two options' entries, naming each option entry", async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         anyOf: [
           { ...schema, title: 'A' },
@@ -2368,7 +2374,7 @@ describe('a span on a ui:row', () => {
       }
       return <div>{children}</div>;
     }
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: gridUiSchema({ span: 6, className: 'my-row' }),
       templates: { GridTemplate: RecordingGridTemplate },
@@ -2377,7 +2383,7 @@ describe('a span on a ui:row', () => {
     expect(rowProps[0]).not.toHaveProperty('span');
   });
   test("doesn't warn about a column's span", () => {
-    createFormComponent({ schema, uiSchema: gridUiSchema({}) });
+    createLayoutFormComponent({ schema, uiSchema: gridUiSchema({}) });
     expect(consoleWarnSuppression.consoleSpy).not.toHaveBeenCalled();
   });
 });
@@ -2400,7 +2406,7 @@ describe("a column's fieldId", () => {
       fieldIds.push({ column, fieldId });
       return <div>{children}</div>;
     }
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': row } },
       templates: { GridTemplate: RecordingGridTemplate },
@@ -2469,7 +2475,7 @@ describe("a column's fieldId", () => {
     ]);
   });
   test('lets each column of one grid log its own span warning', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: {
         'ui:field': 'LayoutGridField',
@@ -2491,7 +2497,7 @@ describe('a layout read from JSON', () => {
     properties: { a: { type: 'string' }, 5: { type: 'string' }, flag: { type: 'number' } },
   };
   const renderedIds = (layoutGrid: unknown, formData?: GenericObjectType) => {
-    const { node } = createFormComponent({
+    const { node } = createLayoutFormComponent({
       schema,
       uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': layoutGrid },
       initialFormData: formData,
@@ -2595,7 +2601,7 @@ describe('a layout read from JSON', () => {
         'ui:field': 'LayoutGridField',
         'ui:layoutGrid': { [gridType]: { children: [cell, 'a'] } },
       });
-      const { node, rerender } = createFormComponent({ schema, uiSchema: uiSchema(undefined) });
+      const { node, rerender } = createLayoutFormComponent({ schema, uiSchema: uiSchema(undefined) });
       const input = node.querySelector('#root_a');
       rerender({ schema, uiSchema: uiSchema(5) });
       expect(node.querySelector('#root_5')).toBeInTheDocument();
@@ -2606,7 +2612,7 @@ describe('a layout read from JSON', () => {
     'leaves out a false cell of a %s, such as a `cond && cell` one, as it does an undefined one',
     (gridType) => {
       const render = (cell: unknown) => {
-        const { node } = createFormComponent({
+        const { node } = createLayoutFormComponent({
           schema,
           uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { [gridType]: { children: ['a', cell] } } },
         });

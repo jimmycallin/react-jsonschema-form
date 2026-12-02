@@ -3,6 +3,7 @@ import { act } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import {
+  createLayoutFormComponent,
   createFormComponent,
   createFormRef,
   elementOf,
@@ -179,7 +180,7 @@ describe('NullField', () => {
       ['left out of a LayoutGridField layout', { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': ['s'] } }],
       ['under a ui:field that renders none of its properties', { 'ui:field': OwnField }],
     ])('is filled in as null when it is %s, as a const: null is', async (_, uiSchema) => {
-      const { node, onSubmit } = createFormComponent({
+      const { node, onSubmit } = createLayoutFormComponent({
         schema: {
           type: 'object',
           properties: { s: { type: 'string' }, n: { type: 'null' }, c: { const: null } },

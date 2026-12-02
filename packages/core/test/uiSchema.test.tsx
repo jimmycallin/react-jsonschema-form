@@ -10,7 +10,13 @@ import type { MockInstance } from 'vitest';
 import RadioWidget from '../src/components/widgets/RadioWidget.tsx';
 import SelectWidget from '../src/components/widgets/SelectWidget.tsx';
 import Form from '../src/index.ts';
-import { createFormComponent, createFormRef, expectToHaveBeenCalledWithFormData, submitForm } from './testUtils.tsx';
+import {
+  createLayoutFormComponent,
+  createFormComponent,
+  createFormRef,
+  expectToHaveBeenCalledWithFormData,
+  submitForm,
+} from './testUtils.tsx';
 import type { NoValFormProps } from './testUtils.tsx';
 
 const user = userEvent.setup();
@@ -3623,7 +3629,7 @@ describe('uiSchema', () => {
           'ui:row': { children: [{ name: 'notInSchema', render: CustomRenderer, required: true }] },
         },
       };
-      const { node } = createFormComponent({ schema, uiSchema });
+      const { node } = createLayoutFormComponent({ schema, uiSchema });
       expect(node.querySelector('[data-testid="custom-renderer"]')).toHaveAttribute('data-required', 'true');
     });
 

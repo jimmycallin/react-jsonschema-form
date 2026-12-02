@@ -23,6 +23,17 @@ the way you want it to.
 
 Let's break down how to use the `LayoutGridField` one step at a time.
 
+## Registering the layout grid's fields
+
+`Form` doesn't register the layout grid's fields by default, so a form that doesn't use the grid doesn't bundle them.
+A form that does passes them in its `fields`:
+
+```tsx
+import Form, { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField } from '@rjsf/core';
+
+<Form fields={{ LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField }} schema={schema} uiSchema={uiSchema} validator={validator} />;
+```
+
 ## Defining the LayoutGridField to reordering rows
 
 The `LayoutGridField` is designed to be used within the `uiSchema` via the `ui:field` syntax. It must be accompanied by

@@ -15,7 +15,7 @@ import type {
 import { screen, within } from '@testing-library/react';
 
 import { generateTemplates, generateTheme, generateWidgets } from '../src/index.ts';
-import { createFormComponent, setupConsoleWarnSuppression } from './testUtils.tsx';
+import { createLayoutFormComponent, createFormComponent, setupConsoleWarnSuppression } from './testUtils.tsx';
 import type { NoValFormProps } from './testUtils.tsx';
 
 const { FieldTemplate: CoreFieldTemplate } = generateTemplates();
@@ -823,7 +823,7 @@ describe('the plan SchemaField builds', () => {
 
     // A layout grid renders no heading under the plan's label id, so pointing the selector at one would name nothing
     it('leaves their selector unnamed by a heading a layout grid rendered beside them does not draw', () => {
-      const { node } = createFormComponent({
+      const { node } = createLayoutFormComponent({
         schema,
         uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['name'] }] } },
       });

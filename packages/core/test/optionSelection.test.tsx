@@ -17,6 +17,7 @@ import { MultiSchemaField, useOptionSelection } from '../src/index.ts';
 import type { FormRef } from '../src/index.ts';
 import { getTestRegistry } from '../src/testing.ts';
 import {
+  createLayoutFormComponent,
   AcceptingParent,
   createFormComponent,
   createFormRef,
@@ -5221,7 +5222,12 @@ describe('option selection as form state', () => {
       },
     };
     const ref = createFormRef();
-    const { node } = createFormComponent({ ref, schema, uiSchema, initialFormData: { p: { kind: 'a', c: 'z' } } });
+    const { node } = createLayoutFormComponent({
+      ref,
+      schema,
+      uiSchema,
+      initialFormData: { p: { kind: 'a', c: 'z' } },
+    });
     const select = node.querySelectorAll('select')[0];
     expect([...select.options].map(({ text }) => text)).toEqual(['', 'UI-A, C', 'UI-A, D', 'UI-B, C', 'UI-B, D']);
 
@@ -5294,7 +5300,7 @@ describe('option selection as form state', () => {
         allOf: [{ oneOf: [{ title: 'X' }] }],
       },
     });
-    const { node } = createFormComponent({
+    const { node } = createLayoutFormComponent({
       schema,
       uiSchema: {
         p: { 'ui:field': 'LayoutMultiSchemaField', 'ui:optionsSchemaSelector': 'kind', 'ui:enumOrder': ['b', '*'] },

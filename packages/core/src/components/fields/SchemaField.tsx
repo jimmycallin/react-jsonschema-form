@@ -458,7 +458,7 @@ function createFieldWidgetResolver<
       namedAbove ||
       namedField === fields.OneOfField ||
       namedField === fields.AnyOfField ||
-      namedField === fields.LayoutMultiSchemaField;
+      (namedField !== undefined && namedField === fields.LayoutMultiSchemaField);
     const resolvedUiSchema =
       selectSchemaInfo.constantOptions && !ordersEntries
         ? orderEntries(uiField?.uiSchema ?? ownUiSchema, retrieved, registry.rootSchema)

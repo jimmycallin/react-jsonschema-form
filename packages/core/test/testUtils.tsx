@@ -7,7 +7,7 @@ import { act, render, fireEvent } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { Mock } from 'vitest';
 
-import Form from '../src/index.ts';
+import Form, { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField } from '../src/index.ts';
 import type { FormRef, FormProps, IChangeEvent } from '../src/index.ts';
 
 export { setupConsoleErrorSuppression, setupConsoleWarnSuppression } from '../../../testing/consoleSuppression.ts';
@@ -242,6 +242,19 @@ export function createComponent(Component: ComponentType<FormProps>, theProps: F
 
 export function createFormComponent(props: NoValFormProps, v: ValidatorType = validator): FormComponentResult {
   return createComponent(Form, { validator: v, ...props });
+}
+
+/** The layout grid's fields, which a form passes in its `fields` to render the grid */
+export const LAYOUT_FIELDS = { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField };
+
+/** `createFormComponent()` for a form that renders the layout grid, so it passes the grid's fields */
+export function createLayoutFormComponent(props: NoValFormProps, v: ValidatorType = validator): FormComponentResult {
+  const withLayoutFields = (formProps: NoValFormProps) => ({
+    ...formProps,
+    fields: { ...LAYOUT_FIELDS, ...formProps.fields },
+  });
+  const result = createFormComponent(withLayoutFields(props), v);
+  return { ...result, rerender: (newProps, newValidator) => result.rerender(withLayoutFields(newProps), newValidator) };
 }
 
 interface FormExtraProps {

@@ -1,3 +1,4 @@
+import { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField } from '@rjsf/core';
 import { LOOKUP_MAP_NAME } from '@rjsf/utils';
 
 import type { Sample } from './Sample.ts';
@@ -15,6 +16,7 @@ const ROW_PROPS: Record<string, object | undefined> = {
 const HALF_STEP_THEMES = ['antd', 'daisy-ui', 'mantine', 'mui'];
 
 const layoutGrid: Sample = {
+  fields: { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField },
   formContext: {
     [LOOKUP_MAP_NAME]: {
       FooClass: 'Foo',

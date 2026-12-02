@@ -7,6 +7,7 @@ import type { Mock } from 'vitest';
 import type { FormRef } from '../src/index.ts';
 import { SIMPLE_ONEOF } from './testData/layoutData.ts';
 import {
+  LAYOUT_FIELDS,
   createFormComponent,
   createFormRef,
   elementOf,
@@ -591,6 +592,7 @@ describe("a layout grid's discriminated cell", () => {
         type: 'object',
         properties: { note: { type: 'string' }, pick: SIMPLE_ONEOF },
       },
+      fields: LAYOUT_FIELDS,
       uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['note', 'pick'] }] } },
       initialFormData: { pick: { answer: '1' } },
       liveValidate: 'onBlur',

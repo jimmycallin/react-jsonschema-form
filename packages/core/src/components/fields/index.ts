@@ -32,7 +32,10 @@ export {
   StringField,
 };
 
-/** The core fields, keyed by the names the `SchemaField` looks them up by */
+/** The core fields, keyed by the names the `SchemaField` looks them up by. The layout grid's fields are left out so a
+ * form that doesn't use the grid doesn't bundle them: a form that does passes `LayoutGridField`, `LayoutHeaderField` and
+ * `LayoutMultiSchemaField` in its `fields`
+ */
 export function generateFields<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
@@ -47,9 +50,6 @@ export function generateFields<
     BooleanField,
     CyclicSchemaField,
     FallbackField,
-    LayoutGridField,
-    LayoutHeaderField,
-    LayoutMultiSchemaField,
     NumberField,
     ObjectField,
     OneOfField: MultiSchemaField,

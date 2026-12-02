@@ -15,6 +15,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix a `Form` passed `formData` reading clean once you change another field yourself, such as a city filled in after a lookup: a value you pass doesn't make the form dirty, and the user's own edits stay dirty ([#6007](https://github.com/rjsf-team/react-jsonschema-form/pull/6007), [#6006](https://github.com/rjsf-team/react-jsonschema-form/issues/6006))
 - Fix `LayoutGridField` rendering none of the cells of a discriminated `oneOf`/`anyOf` option that pins no discriminator value while the data holds none, or a value no option pins that the option takes, so picking that option in the selector did nothing ([#6032](https://github.com/rjsf-team/react-jsonschema-form/pull/6032), [#6003](https://github.com/rjsf-team/react-jsonschema-form/issues/6003))
 - **BREAKING CHANGE:** Change `Form` to re-derive its data when `defaultFormStateBehavior` holds a function that is a new one on each render, such as an inline `computeSkipPopulate`: keep the function stable to keep the form's data. See the upgrade guide (owed)
+- **BREAKING CHANGE:** Remove `LayoutGridField`, `LayoutHeaderField` and `LayoutMultiSchemaField` from the fields `Form` registers by default, so a form without the layout grid doesn't bundle them: a form that uses the grid passes them in its `fields`. See the upgrade guide (owed)
 
 ## @rjsf/utils
 

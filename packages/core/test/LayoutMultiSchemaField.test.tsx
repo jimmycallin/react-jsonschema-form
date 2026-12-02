@@ -40,7 +40,7 @@ import {
   SIMPLE_ONEOF_SCHEMAS,
   withTypelessSelector,
 } from './testData/layoutData.ts';
-import { setupConsoleErrorSuppression } from './testUtils.tsx';
+import { LAYOUT_FIELDS, setupConsoleErrorSuppression } from './testUtils.tsx';
 
 vi.mock('@rjsf/utils', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -219,7 +219,7 @@ describe('LayoutMultiSchemaField', () => {
       id,
       registry: getTestRegistry(
         schema,
-        {},
+        LAYOUT_FIELDS,
         {
           FieldErrorTemplate: FakeFieldErrorTemplate,
           FieldTemplate: FakeFieldTemplate,
@@ -256,7 +256,7 @@ describe('LayoutMultiSchemaField', () => {
         {...props}
         registry={getTestRegistry(
           props.schema,
-          {},
+          LAYOUT_FIELDS,
           { FieldErrorTemplate: FakeFieldErrorTemplate, FieldTemplate: RecordingFieldTemplate },
           { SelectWidget: WrappedSelectWidget, RadioWidget: RecordingRadioWidget },
           undefined,
@@ -885,7 +885,7 @@ describe('LayoutMultiSchemaField', () => {
       const props = getProps({ schema, formData: { answer: '1' } });
       const registry = getTestRegistry(
         schema,
-        {},
+        LAYOUT_FIELDS,
         { FieldErrorTemplate: FakeFieldErrorTemplate, FieldTemplate: RecordingFieldTemplate },
         { SelectWidget: WrappedSelectWidget, RadioWidget: WrappedRadioWidget },
       );

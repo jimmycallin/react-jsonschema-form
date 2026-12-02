@@ -7,7 +7,7 @@ import FieldTemplate from '../src/components/templates/FieldTemplate/index.ts';
 import RadioWidget from '../src/components/widgets/RadioWidget.tsx';
 import { SIMPLE_ONEOF, SIMPLE_ONEOF_SCHEMAS, withTypelessSelector } from './testData/layoutData.ts';
 import {
-  createFormComponent,
+  createLayoutFormComponent,
   createFormRef,
   getSelectedOptionValue,
   handleOf,
@@ -72,7 +72,7 @@ function renderGrid(uiSchema: UiSchema, formSchema: RJSFSchema = schema) {
     templateProps.set(props.id, props);
     return <FieldTemplate {...props} />;
   }
-  const result = createFormComponent({
+  const result = createLayoutFormComponent({
     schema: formSchema,
     uiSchema,
     templates: { FieldTemplate: RecordingFieldTemplate },
@@ -140,7 +140,7 @@ describe('a cell of a layout grid', () => {
       fieldProps(props);
       return null;
     }
-    createFormComponent({
+    createLayoutFormComponent({
       schema: { type: 'object', properties: { person: { type: 'object', properties: { pick: { type: 'string' } } } } },
       uiSchema: {
         'ui:field': 'LayoutGridField',
@@ -193,7 +193,7 @@ describe('a discriminated cell of a layout grid', () => {
     ['options that declare theirs', SIMPLE_ONEOF_SCHEMAS],
     ['options that only imply theirs', SIMPLE_ONEOF_SCHEMAS.map(({ type: _type, ...option }) => option)],
   ])('renders a radio group for a selector property with no type, when no option is selected, in %s', (_, oneOf) => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: schemaWithPick({ ...SIMPLE_ONEOF, oneOf: withTypelessSelector(oneOf) }),
       uiSchema: gridUiSchema(),
       initialFormData: { pick: { answer: 'matches no option' } },
@@ -209,7 +209,7 @@ describe('a discriminated cell of a layout grid', () => {
     ['options that declare theirs', SIMPLE_ONEOF_SCHEMAS],
     ['options that only imply theirs', SIMPLE_ONEOF_SCHEMAS.map(({ type: _type, ...option }) => option)],
   ])('renders the select it names by alias, for a selector property with no type, in %s', (_, oneOf) => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: schemaWithPick({ ...SIMPLE_ONEOF, oneOf: withTypelessSelector(oneOf) }),
       uiSchema: gridUiSchema({ pick: { 'ui:widget': 'select' } }),
       initialFormData: { pick: { answer: 'matches no option' } },
@@ -224,7 +224,7 @@ describe('a discriminated cell of a layout grid', () => {
     ['text', 'a string', { type: 'string', const: '1' }, 'textbox'],
     ['updown', 'an integer', { type: 'integer', const: 1 }, 'spinbutton'],
   ])('renders the %s widget it names for a selector property written as a $ref to %s', (widget, _, answer, role) => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         ...schemaWithPick({
           ...SIMPLE_ONEOF,
@@ -259,7 +259,7 @@ describe('a discriminated cell of a layout grid', () => {
     function AliasRadio(_props: WidgetProps) {
       return <div data-testid='alias-radio' />;
     }
-    createFormComponent({ schema, uiSchema: gridUiSchema(), widgets: { radio: AliasRadio } });
+    createLayoutFormComponent({ schema, uiSchema: gridUiSchema(), widgets: { radio: AliasRadio } });
 
     expect(screen.getByTestId('alias-radio')).toBeInTheDocument();
   });
@@ -412,7 +412,7 @@ describe('a discriminated cell of a layout grid', () => {
     const stringEntries: RJSFSchema = { type: 'object', additionalProperties: { type: 'string', title: 'Extra' } };
 
     it('is stored as an object stores it, so its key and the cell outlive a round trip through JSON', async () => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: stringEntries,
         initialFormData: { extra: 'x' },
         uiSchema: extraUiSchema(),
@@ -423,7 +423,7 @@ describe('a discriminated cell of a layout grid', () => {
       const { formData } = onChange.mock.lastCall![0];
       expect(formData).toStrictEqual({ extra: '' });
       cleanup();
-      createFormComponent({
+      createLayoutFormComponent({
         schema: stringEntries,
         initialFormData: JSON.parse(JSON.stringify(formData)),
         uiSchema: extraUiSchema(),
@@ -435,7 +435,7 @@ describe('a discriminated cell of a layout grid', () => {
       ['a plain cell', stringEntries, 'Extra'],
       ['an anyOf cell', { type: 'object', additionalProperties: UNION_ENTRY }, undefined],
     ])('is stored as its ui:emptyValue, for %s', async (_title, entries, name) => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: entries,
         initialFormData: { extra: 'x' },
         uiSchema: extraUiSchema({ 'ui:emptyValue': 'none' }),
@@ -460,7 +460,7 @@ describe('a discriminated cell of a layout grid', () => {
       async (_title, entry) => {
         const discriminatedEntries: RJSFSchema = { type: 'object', additionalProperties: entry };
         const uiSchema = extraUiSchema({ 'ui:widget': 'select' });
-        const { onChange } = createFormComponent({
+        const { onChange } = createLayoutFormComponent({
           schema: discriminatedEntries,
           initialFormData: { extra: { answer: '2' } },
           uiSchema,
@@ -472,7 +472,7 @@ describe('a discriminated cell of a layout grid', () => {
         const { formData } = onChange.mock.lastCall![0];
         expect(formData).toStrictEqual({ extra: '' });
         cleanup();
-        createFormComponent({
+        createLayoutFormComponent({
           schema: discriminatedEntries,
           initialFormData: JSON.parse(JSON.stringify(formData)),
           uiSchema,
@@ -487,7 +487,7 @@ describe('a discriminated cell of a layout grid', () => {
         ...option,
         properties: { answer: { type: 'string' as const, const: (option.properties!.answer as RJSFSchema).default } },
       }));
-      const { node, onSubmit, onError } = createFormComponent({
+      const { node, onSubmit, onError } = createLayoutFormComponent({
         schema: { type: 'object', additionalProperties: { ...SIMPLE_ONEOF, oneOf: options } },
         initialFormData: { extra: { answer: '2' } },
         uiSchema: extraUiSchema({ 'ui:widget': 'select' }),
@@ -522,20 +522,20 @@ describe('a discriminated cell of a layout grid', () => {
           'ui:field': 'LayoutGridField',
           'ui:layoutGrid': { 'ui:row': [{ 'ui:col': [path] }] },
         };
-        const { onChange } = createFormComponent({ schema: entries, initialFormData: held('abc'), uiSchema });
+        const { onChange } = createLayoutFormComponent({ schema: entries, initialFormData: held('abc'), uiSchema });
 
         await user.clear(screen.getByRole('textbox'));
 
         const { formData } = onChange.mock.lastCall![0];
         expect(formData).toStrictEqual(held(''));
         cleanup();
-        createFormComponent({ schema: entries, initialFormData: JSON.parse(JSON.stringify(formData)), uiSchema });
+        createLayoutFormComponent({ schema: entries, initialFormData: JSON.parse(JSON.stringify(formData)), uiSchema });
         expect(screen.getByRole('textbox')).toHaveValue('');
       },
     );
 
     it('stays on the option an option within its anyOf option switches to, when the switch holds nothing', async () => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: {
           type: 'object',
           additionalProperties: {
@@ -563,7 +563,7 @@ describe('a discriminated cell of a layout grid', () => {
     });
 
     it('keeps the deprecated marker in the heading of an object it renders', () => {
-      createFormComponent({
+      createLayoutFormComponent({
         schema: {
           type: 'object',
           additionalProperties: {
@@ -588,7 +588,7 @@ describe('a discriminated cell of a layout grid', () => {
           </button>
         );
       }
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: { type: 'object', additionalProperties: { oneOf: [{ type: 'string' }, { type: 'number' }] } },
         initialFormData: { extra: 'abc' },
         fields: { ClearingField },
@@ -601,7 +601,7 @@ describe('a discriminated cell of a layout grid', () => {
     });
 
     it('reaches every type of the fallback UI once cleared', async () => {
-      createFormComponent({
+      createLayoutFormComponent({
         schema: { type: 'object', additionalProperties: true },
         useFallbackUiForUnsupportedType: true,
         initialFormData: { extra: 'text' },
@@ -616,7 +616,7 @@ describe('a discriminated cell of a layout grid', () => {
     });
 
     it('keeps the option an anyOf cell switches to, as its option switch sends it', async () => {
-      createFormComponent({
+      createLayoutFormComponent({
         schema: {
           type: 'object',
           additionalProperties: {
@@ -638,7 +638,7 @@ describe('a discriminated cell of a layout grid', () => {
     });
 
     it("fills in the entry's own default when switched back from a null option", async () => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: {
           type: 'object',
           additionalProperties: {
@@ -665,7 +665,7 @@ describe('a discriminated cell of a layout grid', () => {
     });
 
     it('is stored as an object stores it when its oneOf of constants renders as a select', async () => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: { type: 'object', additionalProperties: { title: 'Extra', oneOf: [{ const: 'a' }, { const: 'b' }] } },
         initialFormData: { extra: 'a' },
         uiSchema: extraUiSchema(),
@@ -725,7 +725,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   it("keeps the cell's class names and style, which its FieldTemplate applies, out of its selector's options", () => {
     const { widgets, lastWidgetProps } = recordRadioWidget();
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: gridUiSchema({ pick: { 'ui:classNames': 'own-class', 'ui:style': { color: 'red' } } }),
       widgets,
@@ -739,7 +739,7 @@ describe('a discriminated cell of a layout grid', () => {
   it("doesn't scatter a ui:options read from JSON that isn't an object into its selector's options", () => {
     const { widgets, lastWidgetProps } = recordRadioWidget();
     const uiOptionsFromJson: GenericObjectType = { 'ui:options': 'ab' };
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: gridUiSchema({ pick: uiOptionsFromJson }),
       widgets,
@@ -752,7 +752,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   it("keeps the field and fieldReplacesAnyOrOneOf the grid names it with out of its selector's uiSchema", () => {
     const { widgets, lastWidgetProps } = recordRadioWidget();
-    createFormComponent({
+    createLayoutFormComponent({
       schema,
       uiSchema: gridUiSchema({ pick: { 'ui:options': { inline: true } } }),
       widgets,
@@ -778,7 +778,11 @@ describe('a discriminated cell of a layout grid', () => {
     ])(
       'renders its selector in place of the options, over %s its ui:definitions entry names',
       (_, definition, expectedWarnings) => {
-        createFormComponent({ schema: refSchema, uiSchema: refGridUiSchema(definition), fields: { CustomField } });
+        createLayoutFormComponent({
+          schema: refSchema,
+          uiSchema: refGridUiSchema(definition),
+          fields: { CustomField },
+        });
 
         expect(screen.queryByTestId('custom-field')).not.toBeInTheDocument();
         expect(screen.getAllByRole('radiogroup')).toHaveLength(1);
@@ -792,7 +796,7 @@ describe('a discriminated cell of a layout grid', () => {
       ['a ui:field given as a component', { 'ui:field': CustomField }, [[ignoredFieldWarning]]],
       ['a ui:fieldReplacesAnyOrOneOf of false', { 'ui:fieldReplacesAnyOrOneOf': false }, []],
     ])('renders its selector in place of the options, over %s of its own', (_, pickUiSchema, expectedWarnings) => {
-      createFormComponent({ schema, uiSchema: gridUiSchema({ pick: pickUiSchema }), fields: { CustomField } });
+      createLayoutFormComponent({ schema, uiSchema: gridUiSchema({ pick: pickUiSchema }), fields: { CustomField } });
 
       expect(screen.queryByTestId('custom-field')).not.toBeInTheDocument();
       expect(screen.getAllByRole('radiogroup')).toHaveLength(1);
@@ -806,7 +810,7 @@ describe('a discriminated cell of a layout grid', () => {
       ['SchemaField', { 'ui:field': 'SchemaField' }],
       ['no field', { 'ui:field': false }],
     ])('warns about neither a ui:field naming %s nor a plain cell rendering its own', (_, pickUiSchema) => {
-      createFormComponent({
+      createLayoutFormComponent({
         schema,
         uiSchema: gridUiSchema({ note: { 'ui:field': 'CustomField' }, pick: pickUiSchema }),
         fields: { CustomField },
@@ -819,7 +823,7 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   it('takes the ui:definitions entry for its $ref', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: refSchema,
       uiSchema: refGridUiSchema({ 'ui:widget': 'select', 'ui:title': 'From definitions' }),
     });
@@ -842,7 +846,7 @@ describe('a discriminated cell of a layout grid', () => {
   });
   it('keeps the option the discriminator names after transformChange refuses a switch, and switches after it', async () => {
     let refuses = true;
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -884,7 +888,7 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   it('shows and switches the option an enum discriminator pins (#5981)', async () => {
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -952,7 +956,7 @@ describe('a discriminated cell of a layout grid', () => {
   ])(
     'keeps the option shown while a user clears and retypes its discriminator cell, $when (#5982)',
     async ({ picks }) => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema: kindCellSchema,
         uiSchema: kindCellUiSchema,
         initialFormData: { thing: { kind: 'alpha' } },
@@ -979,7 +983,7 @@ describe('a discriminated cell of a layout grid', () => {
   );
 
   it('keeps the option a retyped discriminator cell switched to while the user edits it again (#5982)', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: kindCellSchema,
       uiSchema: kindCellUiSchema,
       initialFormData: { thing: { kind: 'alpha' } },
@@ -1001,7 +1005,7 @@ describe('a discriminated cell of a layout grid', () => {
       type: 'object',
       properties: { thing: { ...thing, properties: { kind: { type: 'string', title: 'Kind' } } } },
     };
-    createFormComponent({ schema, uiSchema: kindCellUiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    createLayoutFormComponent({ schema, uiSchema: kindCellUiSchema, initialFormData: { thing: { kind: 'alpha' } } });
     const kindCell = () => document.getElementById('root_thing_kind');
 
     await user.clear(kindCell()!);
@@ -1017,7 +1021,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   // The selector shows the data, which names no option, so picking the option the cells show writes the value again
   it('lets the selector write the discriminator a user cleared from its cell back (#5982)', async () => {
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema: kindCellSchema,
       uiSchema: kindCellUiSchema,
       initialFormData: { thing: { kind: 'alpha' } },
@@ -1069,7 +1073,7 @@ describe('a discriminated cell of a layout grid', () => {
       { title: 'Option A', properties: { ...aKind, XX: { type: 'string', title: 'XX' } } },
       { title: 'Option B', properties: { kind: bKind, YY: { type: 'string', title: 'YY' } } },
     ]);
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema,
       uiSchema: thingUiSchema,
       initialFormData: { thing: { XX: 'abc' } },
@@ -1108,7 +1112,7 @@ describe('a discriminated cell of a layout grid', () => {
   ])(
     'checks no option in the selector for %s, and renders the cells of the one picked (#6003)',
     async (_data, oneOf, thing) => {
-      createFormComponent({ schema: thingSchema(oneOf), uiSchema: thingUiSchema, initialFormData: { thing } });
+      createLayoutFormComponent({ schema: thingSchema(oneOf), uiSchema: thingUiSchema, initialFormData: { thing } });
       screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked());
       expect(screen.queryByLabelText('XX')).not.toBeInTheDocument();
 
@@ -1136,7 +1140,7 @@ describe('a discriminated cell of a layout grid', () => {
     'checks no option after transformChange refuses a switch from a selector checking none, for %s (#6003)',
     async (_data, oneOf, thing) => {
       let refuses = true;
-      createFormComponent({
+      createLayoutFormComponent({
         schema: thingSchema(oneOf),
         uiSchema: thingUiSchema,
         initialFormData: { thing },
@@ -1171,7 +1175,7 @@ describe('a discriminated cell of a layout grid', () => {
           properties: { kind: { type: 'string', const: 'b' }, YY: { type: 'string', title: 'YY' } },
         },
       ]);
-      const { onChange } = createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing } });
+      const { onChange } = createLayoutFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing } });
 
       expect(screen.getAllByRole('radio')[0]).toBeChecked();
       expect(screen.getByLabelText('XX')).toHaveValue(xx);
@@ -1192,13 +1196,17 @@ describe('a discriminated cell of a layout grid', () => {
       ...(schema.properties!.thing as RJSFSchema),
       properties: { kind: { type: 'string', title: 'Kind' }, XX: { type: 'string', title: 'XX' } },
     };
-    createFormComponent({ schema, uiSchema: thingUiSchema, initialFormData: { thing: { kind: 'q', XX: 'abc' } } });
+    createLayoutFormComponent({
+      schema,
+      uiSchema: thingUiSchema,
+      initialFormData: { thing: { kind: 'q', XX: 'abc' } },
+    });
 
     expect(screen.getAllByRole('radio')[0]).toBeChecked();
   });
 
   it('drops the fields of the option the data matches on a pick while the selector checks none (#6003)', async () => {
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema: thingSchema(sharingOptions),
       uiSchema: thingUiSchema,
       initialFormData: { thing: { XX: 'abc' } },
@@ -1212,7 +1220,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   // Outside a grid, `SchemaField` renders the options beside the selector, so it checks the option they show
   it('checks the option SchemaField renders beside a LayoutMultiSchemaField named outside a grid (#6003)', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: thingSchema(sharingOptions),
       uiSchema: { thing: { 'ui:field': 'LayoutMultiSchemaField', 'ui:widget': 'radio' } },
       initialFormData: { thing: { XX: 'abc' } },
@@ -1223,7 +1231,7 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   it('switches to the option a value retyped into a cleared discriminator cell pins (#5982)', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: kindCellSchema,
       uiSchema: kindCellUiSchema,
       initialFormData: { thing: { kind: 'alpha' } },
@@ -1268,7 +1276,7 @@ describe('a discriminated cell of a layout grid', () => {
         'ui:field': 'LayoutGridField',
         'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.x', 'thing.y'] }] },
       };
-      const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1' } } });
+      const { onChange } = createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1' } } });
       const kindCell = () => document.getElementById('root_thing_kind');
       await user.clear(kindCell()!);
 
@@ -1302,7 +1310,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
     const kindCell = () => document.getElementById('root_thing_kind');
     await user.type(screen.getByLabelText('XX'), 'q');
     await user.clear(kindCell()!);
@@ -1344,7 +1352,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
     const kindCell = () => document.getElementById('root_thing_kind');
     await user.type(screen.getByLabelText('XX'), 'q');
     await user.clear(kindCell()!);
@@ -1388,7 +1396,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'person', XX: 'q@e.se' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'person', XX: 'q@e.se' } } });
     const kindCell = () => document.getElementById('root_thing_kind');
     await user.clear(kindCell()!);
     await user.type(screen.getByLabelText('XX'), '@');
@@ -1425,7 +1433,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'alpha' } } });
     const kindCell = () => document.getElementById('root_thing_kind');
     await user.type(screen.getByLabelText('XX'), 'q');
     await user.clear(kindCell()!);
@@ -1462,7 +1470,11 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY'] }] },
     };
-    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a1', XX: 'q' } } });
+    const { onChange } = createLayoutFormComponent({
+      schema,
+      uiSchema,
+      initialFormData: { thing: { kind: 'a1', XX: 'q' } },
+    });
     const kindCell = () => document.getElementById('root_thing_kind');
     await user.type(screen.getByLabelText('XX'), 'w');
     await user.clear(kindCell()!);
@@ -1510,7 +1522,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.kind', 'thing.XX', 'thing.YY', 'thing.ZZ'] }] },
     };
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema,
       uiSchema,
       initialFormData: { thing: { kind: 'alpha', XX: 'q' } },
@@ -1572,7 +1584,7 @@ describe('a discriminated cell of a layout grid', () => {
       setter: { 'ui:field': Setter },
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing', 'thing.YY', 'thing.NOTE'] }] },
     };
-    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    const { node } = createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
     await user.click(node.querySelector('#root_thing__2')!);
     await user.click(node.querySelector('#custom')!);
     await user.click(node.querySelector('#beta')!);
@@ -1628,7 +1640,7 @@ describe('a discriminated cell of a layout grid', () => {
       setter: { 'ui:field': Setter },
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['setter', 'thing.YY', 'thing.NOTE'] }] },
     };
-    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
+    const { node } = createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'beta' } } });
     await user.type(screen.getByLabelText('YY'), 'y');
     await user.click(node.querySelector('#custom')!);
     await user.type(screen.getByLabelText('NOTE'), 'n');
@@ -1682,7 +1694,7 @@ describe('a discriminated cell of a layout grid', () => {
       go: { 'ui:field': Filler },
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['go', 'thing', 'thing.YY', 'thing.ZZ'] }] },
     };
-    const { node } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'gamma' } } });
+    const { node } = createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'gamma' } } });
     await user.type(screen.getByLabelText('ZZ'), 'w');
 
     await user.click(node.querySelector('#fill')!);
@@ -1733,7 +1745,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   // The rest of the data tells the options sharing the value apart
   it('renders the cells of the option the data matches among options sharing the discriminator value (#5957)', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: sharedValueSchema,
       uiSchema: sharedValueUiSchema,
       initialFormData: { thing: { kind: 'a', y: 'yy' } },
@@ -1744,7 +1756,7 @@ describe('a discriminated cell of a layout grid', () => {
   });
 
   it('renders the cells of the option the data matches among options sharing a discriminator value an enum pins (#5957)', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: enumSharedValueSchema,
       uiSchema: sharedValueUiSchema,
       initialFormData: { thing: { kind: 'a', y: 'yy' } },
@@ -1766,7 +1778,7 @@ describe('a discriminated cell of a layout grid', () => {
   )(
     'renders the cells of the picked option among options sharing the discriminator value pinned by $pinnedBy, picking $pick (#5957, #5981)',
     async ({ schema, from, pick, shows, hides }) => {
-      const { onChange } = createFormComponent({
+      const { onChange } = createLayoutFormComponent({
         schema,
         uiSchema: sharedValueUiSchema,
         initialFormData: { thing: { kind: 'a', ...from } },
@@ -1782,7 +1794,7 @@ describe('a discriminated cell of a layout grid', () => {
   );
 
   it('renders the picked option among options pinning the discriminator value by a const and by an enum of one (#5981)', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -1809,7 +1821,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   // A key neither option declares ties them, and the tie stays on the pick, as the selector shows it
   it('keeps the cells of the picked option among options sharing the discriminator value on new data (#5957)', async () => {
-    const { rerender } = createFormComponent({
+    const { rerender } = createLayoutFormComponent({
       schema: sharedValueSchema,
       uiSchema: sharedValueUiSchema,
       formData: { thing: { kind: 'a' } },
@@ -1825,7 +1837,7 @@ describe('a discriminated cell of a layout grid', () => {
 
   // The edit records the option shown, as `SchemaField` does, so clearing the key that tells the options apart keeps it
   it('keeps the cells of the option the data matches among options sharing the discriminator value while the key telling them apart is cleared (#5957)', async () => {
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema: sharedValueSchema,
       uiSchema: sharedValueUiSchema,
       initialFormData: { thing: { kind: 'a', y: 'yy' } },
@@ -1862,7 +1874,7 @@ describe('a discriminated cell of a layout grid', () => {
       'ui:field': 'LayoutGridField',
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.n', 'thing.x', 'thing.y'] }] },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a', n: 'p' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a', n: 'p' } } });
     await user.click(screen.getByRole('radio', { name: 'Option A, Y' }));
 
     await user.selectOptions(screen.getByLabelText(/^N/), 'p');
@@ -1888,7 +1900,7 @@ describe('a cell in options with no discriminator', () => {
   };
 
   it('stays on screen as a user clears and edits a property every option only gives a default', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: optionsSchema,
       uiSchema: { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing.a'] }] } },
     });
@@ -1901,7 +1913,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('keeps the option shown, and the focus, as a user clears a property only that option declares', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -1930,7 +1942,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it("keeps the option shown as a user types a value only another option's constraints accept", async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -1954,7 +1966,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('matches the data again as a user edits a property of the object the options disagree about', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -1985,7 +1997,7 @@ describe('a cell in options with no discriminator', () => {
 
   it('keeps the option shown as a user edits a property of the object the options agree about', async () => {
     const ref = createFormRef();
-    createFormComponent({
+    createLayoutFormComponent({
       ref,
       schema: {
         type: 'object',
@@ -2016,7 +2028,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('keeps the option shown at each level of options a cell is read through', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: {
@@ -2055,7 +2067,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('keeps the option shown as a user clears a cell in the options of the schema the grid is on', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: {
         type: 'object',
         properties: { x: { type: 'string', title: 'X' } },
@@ -2109,7 +2121,7 @@ describe('a cell in options with no discriminator', () => {
   };
 
   it('shows the option a selector cell switches to after a cell edit kept another', async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: selectorSchema,
       uiSchema: selectorUiSchema,
       initialFormData: { thing: { kind: 'a' } },
@@ -2144,7 +2156,7 @@ describe('a cell in options with no discriminator', () => {
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.x', 'thing.y'] }] },
     };
     const ref = createFormRef();
-    createFormComponent({ ref, schema, uiSchema, initialFormData: { thing: { kind: 'b', y: 'yy' } } });
+    createLayoutFormComponent({ ref, schema, uiSchema, initialFormData: { thing: { kind: 'b', y: 'yy' } } });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
     expect(getSelectedOptionValue(select)).toBe('Option B, Y');
     expect(screen.getByLabelText(/^Y field/)).toHaveValue('yy');
@@ -2175,7 +2187,7 @@ describe('a cell in options with no discriminator', () => {
       thing: { ...selectorCellUiSchema, 'ui:options': { optionsSchemaSelector: 'kind', enumDisabled: ['b'] } },
     };
     const onFocus = vi.fn();
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onFocus });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onFocus });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
 
     expect([...select.options].filter((option) => option.disabled).map((option) => option.textContent)).toEqual([
@@ -2202,7 +2214,11 @@ describe('a cell in options with no discriminator', () => {
         },
       },
     };
-    const { onChange } = createFormComponent({ schema, uiSchema: selectorUiSchema, initialFormData: { thing: {} } });
+    const { onChange } = createLayoutFormComponent({
+      schema,
+      uiSchema: selectorUiSchema,
+      initialFormData: { thing: {} },
+    });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
 
     await user.selectOptions(select, 'Option B');
@@ -2239,7 +2255,7 @@ describe('a cell in options with no discriminator', () => {
       ...selectorUiSchema,
       'ui:layoutGrid': { 'ui:row': [{ 'ui:col': ['thing', 'thing.a', 'thing.a2', 'thing.c'] }] },
     };
-    const { onChange } = createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
+    const { onChange } = createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
 
     await user.selectOptions(select, 'Option C');
@@ -2274,7 +2290,7 @@ describe('a cell in options with no discriminator', () => {
   // C alone doesn't pin `kind`, so its selector value, `undefined`, would read as clearing the selection
   it('switches to a lone option that declares the selector without pinning it (#5962)', async () => {
     const onFocus = vi.fn();
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema: loneUnpinnedSchema,
       uiSchema: loneUnpinnedUiSchema,
       initialFormData: { thing: { kind: 'a' } },
@@ -2303,7 +2319,12 @@ describe('a cell in options with no discriminator', () => {
       },
     };
     const onBlur = vi.fn();
-    createFormComponent({ schema: loneUnpinnedSchema, uiSchema, initialFormData: { thing: { kind: 'a' } }, onBlur });
+    createLayoutFormComponent({
+      schema: loneUnpinnedSchema,
+      uiSchema,
+      initialFormData: { thing: { kind: 'a' } },
+      onBlur,
+    });
 
     await user.selectOptions(screen.getByRole('combobox'), 'None');
     await user.tab();
@@ -2341,7 +2362,7 @@ describe('a cell in options with no discriminator', () => {
         'ui:options': { optionsSchemaSelector: 'kind', optgroups: { Pinned: ['a', 'a'] } },
       },
     };
-    createFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
+    createLayoutFormComponent({ schema, uiSchema, initialFormData: { thing: { kind: 'a' } } });
     const select = screen.getByRole<HTMLSelectElement>('combobox');
     const group = within(screen.getByRole('group', { name: 'Pinned' }));
 
@@ -2378,7 +2399,7 @@ describe('a cell in options with no discriminator', () => {
         },
       },
     };
-    const { onChange } = createFormComponent({
+    const { onChange } = createLayoutFormComponent({
       schema,
       uiSchema: selectorUiSchema,
       initialFormData: { thing: { kind: 'a' } },
@@ -2394,7 +2415,7 @@ describe('a cell in options with no discriminator', () => {
 
   it('keeps the option shown through a cell edit after transformChange refuses a switch from data naming no option', async () => {
     let refuses = true;
-    createFormComponent({
+    createLayoutFormComponent({
       schema: selectorSchema,
       uiSchema: selectorUiSchema,
       initialFormData: { thing: { kind: 'z', a: 'v' } },
@@ -2410,7 +2431,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it("shows none of the options' cells once a user clears the selector cell", async () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: selectorSchema,
       uiSchema: { ...selectorUiSchema, thing: { ...selectorCellUiSchema, 'ui:placeholder': 'None' } },
       initialFormData: { thing: { kind: 'a' } },
@@ -2424,7 +2445,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('renders the field a named render cell finds, rather than the render', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: optionsSchema,
       uiSchema: {
         'ui:field': 'LayoutGridField',
@@ -2437,7 +2458,7 @@ describe('a cell in options with no discriminator', () => {
   });
 
   it('shows a render with no name in place of the field its name would find', () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: optionsSchema,
       uiSchema: {
         'ui:field': 'LayoutGridField',
@@ -2473,14 +2494,14 @@ describe('a cell in options of the schema the grid is on, whose options render b
     ['with no discriminator', besideSchema, { a: 'q' }],
     ['with a discriminator', discriminatedSchema, { kind: 'a', a: 'q' }],
   ])("leaves the option's property to the option, so its input renders once, %s", (_, schema, initialFormData) => {
-    const { node } = createFormComponent({ schema, uiSchema: besideUiSchema, initialFormData });
+    const { node } = createLayoutFormComponent({ schema, uiSchema: besideUiSchema, initialFormData });
 
     expect(node.querySelector('#root_x')).toBeInTheDocument();
     expect(node.querySelectorAll('#root_a')).toHaveLength(1);
   });
 
   it('leaves an extra key to the option whose own options render it, so its input renders once', () => {
-    const { node } = createFormComponent({
+    const { node } = createLayoutFormComponent({
       schema: {
         type: 'object',
         additionalProperties: { type: 'string' },
@@ -2501,7 +2522,7 @@ describe('a cell in options of the schema the grid is on, whose options render b
   });
 
   it('shows only the option the selector switches to', async () => {
-    const { node } = createFormComponent({
+    const { node } = createLayoutFormComponent({
       schema: besideSchema,
       uiSchema: besideUiSchema,
       initialFormData: { a: 'q' },
@@ -2514,7 +2535,7 @@ describe('a cell in options of the schema the grid is on, whose options render b
   });
 
   it("shows a named render cell's render in place of the option's property", () => {
-    createFormComponent({
+    createLayoutFormComponent({
       schema: discriminatedSchema,
       uiSchema: {
         'ui:field': 'LayoutGridField',

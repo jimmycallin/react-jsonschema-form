@@ -1,9 +1,13 @@
 import type { ComponentType } from 'react';
+import { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField } from '@rjsf/core';
 import type { FormProps } from '@rjsf/core';
 import { LOOKUP_MAP_NAME } from '@rjsf/utils';
 import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { render, screen } from '@testing-library/react';
+
+/** The layout grid's fields, which a form passes in its `fields` to render the grid */
+const LAYOUT_FIELDS = { LayoutGridField, LayoutHeaderField, LayoutMultiSchemaField };
 
 export interface GridRenderCustomOptions {
   ColumnWidthAll: object;
@@ -375,7 +379,13 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     });
     test('renders person and address in two columns, no employment', async () => {
       const { asFragment } = render(
-        <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={FORM_CONTEXT} />,
+        <Form
+          fields={LAYOUT_FIELDS}
+          schema={schema}
+          uiSchema={uiSchema}
+          validator={validator}
+          formContext={FORM_CONTEXT}
+        />,
       );
       expect(asFragment()).toMatchSnapshot();
     });
@@ -438,7 +448,13 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     });
     test('renders person and address in three columns, no employment', async () => {
       const { asFragment } = render(
-        <Form schema={schema} uiSchema={uiSchema} validator={validator} formContext={FORM_CONTEXT} />,
+        <Form
+          fields={LAYOUT_FIELDS}
+          schema={schema}
+          uiSchema={uiSchema}
+          validator={validator}
+          formContext={FORM_CONTEXT}
+        />,
       );
       expect(asFragment()).toMatchSnapshot();
     });
@@ -447,6 +463,7 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     test('renders person and address and employment in a complex grid, no form data', async () => {
       const { asFragment } = render(
         <Form
+          fields={LAYOUT_FIELDS}
           schema={schema}
           uiSchema={customOptions.ComplexUiSchema}
           validator={validator}
@@ -458,6 +475,7 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     test('renders person and address and employment in a complex grid, job_type = company', async () => {
       const { asFragment } = render(
         <Form
+          fields={LAYOUT_FIELDS}
           schema={schema}
           uiSchema={customOptions.ComplexUiSchema}
           validator={validator}
@@ -474,6 +492,7 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     test('renders person and address and employment in a complex grid, job_type = education', async () => {
       const { asFragment } = render(
         <Form
+          fields={LAYOUT_FIELDS}
           schema={schema}
           uiSchema={customOptions.ComplexUiSchema}
           validator={validator}
@@ -490,6 +509,7 @@ export function gridTests(Form: ComponentType<FormProps>, customOptions: GridRen
     test('renders person and address and employment in a complex grid, job_type = other', async () => {
       const { asFragment } = render(
         <Form
+          fields={LAYOUT_FIELDS}
           schema={schema}
           uiSchema={customOptions.ComplexUiSchema}
           validator={validator}
@@ -527,6 +547,7 @@ export function renderGridColumn(Form: ComponentType<FormProps>, colProps: objec
   };
   const { container } = render(
     <Form
+      fields={LAYOUT_FIELDS}
       schema={{ type: 'object', properties: { name: { type: 'string' } } }}
       uiSchema={uiSchema}
       validator={validator}

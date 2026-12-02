@@ -7,7 +7,15 @@ import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
 import type { FormRef, IChangeEvent } from '../src/index.ts';
-import { AcceptingParent, createParentLog, elementOf, handleOf, input, TransformingParent } from './testUtils.tsx';
+import {
+  LAYOUT_FIELDS,
+  AcceptingParent,
+  createParentLog,
+  elementOf,
+  handleOf,
+  input,
+  TransformingParent,
+} from './testUtils.tsx';
 
 interface ColorListData {
   color?: string;
@@ -4104,6 +4112,7 @@ describe('sanitizing an array as sanitizeDataForNewSchema() does (#5786)', () =>
         <Form
           ref={ref}
           schema={schema}
+          fields={LAYOUT_FIELDS}
           uiSchema={{ p: { 'ui:field': 'LayoutMultiSchemaField', 'ui:fieldReplacesAnyOrOneOf': true, ...uiOptions } }}
           validator={validator}
           defaultFormStateBehavior={{ nestedDefaultsPrecedence: 'ancestorWins' }}

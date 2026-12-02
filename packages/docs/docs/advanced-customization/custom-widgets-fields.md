@@ -64,15 +64,16 @@ The default fields you can override are:
 - `DescriptionField`
 - `OneOfField`
 - `AnyOfField`
-- `LayoutGridField`
-- `LayoutMultiSchemaField`
-- `LayoutHeaderField`
 - `NullField`
 - `NumberField`
 - `ObjectField`
 - `SchemaField`
 - `StringField`
 - `TitleField`
+
+The layout grid's `LayoutGridField`, `LayoutMultiSchemaField` and `LayoutHeaderField` are not registered by default: a form that
+uses the grid passes them in its `fields` (see [the layout grid](../usage/layout-grid.md#registering-the-layout-grids-fields)).
+
 - `UnsupportedField`
 - `FallbackField`
 - `CyclicSchemaField`
