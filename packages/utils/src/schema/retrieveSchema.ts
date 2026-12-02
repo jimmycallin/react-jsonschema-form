@@ -605,26 +605,6 @@ export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends
   );
 }
 
-/** Returns whether `data` satisfies the `if` `condition`: a schema one is checked as `getValidationTarget()` names it,
- * and a boolean one holds whatever it says
- *
- * @param context - The `SchemaContext` whose `validator` checks the condition
- * @param condition - What the `if` holds
- * @param data - The data the condition is checked against
- * @param rootSchema - The root schema the condition belongs to
- * @returns - Whether the condition holds
- */
-export function conditionHolds<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
-  context: SchemaContext<S, F>,
-  condition: unknown,
-  data: unknown,
-  rootSchema: S,
-): boolean {
-  return isSchemaObject<S>(condition)
-    ? context.validator.isValid(getValidationTarget<S>(condition, rootSchema), data, rootSchema)
-    : Boolean(condition);
-}
-
 /** Returns the node of `schema` that declares its own `$ref`, and the graph it is a node of
  *
  * @param rootGraph - The graph of the root schema
