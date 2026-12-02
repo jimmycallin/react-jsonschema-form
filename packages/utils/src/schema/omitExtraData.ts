@@ -3,7 +3,25 @@ import {
   additionalPropertiesKeyword,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import { ADDITIONAL_PROPERTY_FLAG, DEPENDENCIES_KEY, GUESSED_TYPE_FLAG, RJSF_REF_CYCLE_KEY } from '../constants.ts';
+import {
+  ADDITIONAL_PROPERTIES_KEY,
+  ADDITIONAL_PROPERTY_FLAG,
+  ALL_OF_KEY,
+  ANY_OF_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  ELSE_KEY,
+  GUESSED_TYPE_FLAG,
+  IF_KEY,
+  NOT_KEY,
+  ONE_OF_KEY,
+  PATTERN_PROPERTIES_KEY,
+  REF_KEY,
+  RJSF_REF_CYCLE_KEY,
+  THEN_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
+} from '../constants.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -25,7 +43,9 @@ import type {
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
+import { isHandedOut } from './graph/handedOut.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
 import retrieveSchema, { expandRefCycle, getValidationTarget, joinOptionExtraKeys } from './retrieveSchema.ts';
@@ -54,6 +74,34 @@ export function isValueEmpty(value: unknown): boolean {
 function dataOf<T>(value: unknown): T | undefined;
 function dataOf(value: unknown): unknown {
   return value;
+}
+
+/** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
+const MERGING_KEYWORDS = new Set([
+  REF_KEY,
+  ALL_OF_KEY,
+  ANY_OF_KEY,
+  ONE_OF_KEY,
+  IF_KEY,
+  THEN_KEY,
+  ELSE_KEY,
+  NOT_KEY,
+  DEPENDENCIES_KEY,
+  DEPENDENT_SCHEMAS_KEY,
+  DEPENDENT_REQUIRED_KEY,
+  ADDITIONAL_PROPERTIES_KEY,
+  PATTERN_PROPERTIES_KEY,
+  UNEVALUATED_PROPERTIES_KEY,
+]);
+
+/** Whether `schema` holds any of `MERGING_KEYWORDS` */
+function mergesAny(schema: object): boolean {
+  for (const key in schema) {
+    if (MERGING_KEYWORDS.has(key)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Returns what two fields rendering the same value each kept of it, together: an object both kept takes the keys
@@ -147,6 +195,35 @@ export default function omitExtraData<
     return target?.kind === 'boolean' && !target.value;
   }
 
+  /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
+   * declaration, which merges nothing in and stubs no extra keys, and it is no option or extra key of a field above.
+   * Most fields of a long list are such leaves and plain objects, which then skip building a plan per value
+   */
+  function rendersAsWritten(fieldSchema: S): boolean {
+    if (hasSchemaMarker(fieldSchema, RJSF_REF_CYCLE_KEY) || hasSchemaMarker(fieldSchema, ADDITIONAL_PROPERTY_FLAG)) {
+      return false;
+    }
+    const provenance = provenanceOf<S>(fieldSchema);
+    let declaration: unknown = fieldSchema;
+    if (provenance) {
+      const { seeds, optionOf, declared, stubsOwnExtraKeys, extraKey, graph } = provenance;
+      if (!isHandedOut(fieldSchema) || seeds.length !== 1 || optionOf || declared || stubsOwnExtraKeys || extraKey) {
+        return false;
+      }
+      const node = graph.node(seeds[0].node);
+      if (node.kind !== 'schema') {
+        return false;
+      }
+      declaration = node.raw;
+    }
+    return (
+      isObject(declaration) &&
+      !mergesAny(declaration) &&
+      (declaration === fieldSchema || !mergesAny(fieldSchema)) &&
+      !absentKeywordAllows<S, F>(context, fieldSchema)
+    );
+  }
+
   /** Keeps what the field of `fieldSchema` renders of `data` */
   function keep(
     fieldSchema: unknown,
@@ -161,7 +238,8 @@ export default function omitExtraData<
     if (!isSchemaObject<S>(fieldSchema)) {
       return data;
     }
-    if (namesFalse(fieldSchema)) {
+    const asWritten = rendersAsWritten(fieldSchema);
+    if (!asWritten && namesFalse(fieldSchema)) {
       return undefined;
     }
     // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
@@ -170,7 +248,7 @@ export default function omitExtraData<
       return data;
     }
     const field = expanded(fieldSchema);
-    const retrieved = retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
+    const retrieved = asWritten ? field : retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
     const { not } = retrieved;
     if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
       return undefined;
@@ -275,15 +353,20 @@ export default function omitExtraData<
     if (declaredAbove) {
       return declaredAbove;
     }
-    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
-    return (key) =>
-      declaresUnconditionally<S>(graph, node, key) ||
-      scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
-        graph
-          .subschemas(id, DEPENDENCIES_KEY)
-          .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
-      ) ||
-      Object.hasOwn(option?.properties ?? {}, key);
+    let found: ReturnType<typeof nodeOfSchema<S>> | undefined;
+    return (key) => {
+      found ??= nodeOfSchema<S>(field, rootSchema);
+      const { graph, node } = found;
+      return (
+        declaresUnconditionally<S>(graph, node, key) ||
+        scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
+          graph
+            .subschemas(id, DEPENDENCIES_KEY)
+            .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
+        ) ||
+        Object.hasOwn(option?.properties ?? {}, key)
+      );
+    };
   }
 
   /** Keeps the keys of `data` the object field of `own` renders a field for and its extra-key keywords take, each as
