@@ -1636,15 +1636,11 @@ function branchingNodes<S extends StrictRJSFSchema>(
  * open that it holds however deep, the subschemas it holds, those a validator applies with it, see
  * `DEFINITIONS_KEYWORDS`, along with what its `$ref` names and the conjunction it reads as, and those left to follow
  */
-interface Frame {
-  readonly id: NodeId;
-  readonly order: number;
-  low: number;
+interface Frame extends ComponentFrame {
   readonly held: readonly [string[], NodeId][];
   /** Its keywords, none for a boolean */
   readonly beside: GenericObjectType;
   readonly applied: NodeId[];
-  readonly next: NodeId[];
   /** The subschemas applied on top of it, see `conjunctsOf()` */
   readonly conjuncts: NodeId[];
   /** Its `conjuncts`, whose evaluated parts an `unevaluatedProperties` or `unevaluatedItems` it holds sees, or none
@@ -1672,6 +1668,62 @@ interface RecursiveChoices {
    * `unevaluatedItems` above it would then see less of
    */
   narrows(id: NodeId): boolean;
+}
+
+/** A node a walk of `walkComponents()` has entered */
+interface ComponentFrame {
+  readonly id: NodeId;
+  /** When it was entered */
+  readonly order: number;
+  /** The earliest `order` it reaches among the nodes still open */
+  low: number;
+  /** The nodes it leads to that are still to be entered */
+  readonly next: NodeId[];
+}
+
+/** Tarjan's strongly connected components on a stack of frames rather than by recursion, so a long chain of `$ref`s
+ * can't overflow the call stack: walks from the node `root` into the `next` nodes of each frame `enter()` makes, skipping
+ * those `isClosed()` says an earlier walk closed, and hands `close()` each component with the frame that roots it, once
+ * every component it reaches is closed
+ */
+function walkComponents<Fr extends ComponentFrame>(
+  root: NodeId,
+  enter: (id: NodeId, order: number) => Fr,
+  isClosed: (id: NodeId) => boolean,
+  close: (members: Fr[], frame: Fr) => void,
+): void {
+  const open = new Map<NodeId, number>();
+  const stack: Fr[] = [];
+  const frames: Fr[] = [];
+  let entered = 0;
+  const push = (id: NodeId) => {
+    const frame = enter(id, entered);
+    entered += 1;
+    open.set(id, frame.order);
+    stack.push(frame);
+    frames.push(frame);
+  };
+  push(root);
+  for (let frame = frames.at(-1); frame !== undefined; frame = frames.at(-1)) {
+    const child = frame.next.pop();
+    const order = child === undefined ? undefined : open.get(child);
+    if (order !== undefined) {
+      frame.low = Math.min(frame.low, order);
+    } else if (child === undefined) {
+      frames.pop();
+      const parent = frames.at(-1);
+      if (parent !== undefined) {
+        parent.low = Math.min(parent.low, frame.low);
+      }
+      if (frame.low === frame.order) {
+        const members = stack.splice(stack.lastIndexOf(frame));
+        members.forEach((member) => open.delete(member.id));
+        close(members, frame);
+      }
+    } else if (!isClosed(child)) {
+      push(child);
+    }
+  }
 }
 
 /** The `onCycle()` reader of each graph */
@@ -1702,49 +1754,22 @@ function walkCycles<S extends StrictRJSFSchema>(
   closed: Map<NodeId, boolean>,
   id: NodeId,
 ): boolean {
-  const open = new Map<NodeId, number>();
-  const stack: NodeId[] = [];
-  const frames: { readonly id: NodeId; readonly order: number; low: number; readonly next: NodeId[] }[] = [];
-  // A node holding itself is on a cycle, which a component of one would not show
-  const holdingItself = new Set<NodeId>();
-  let entered = 0;
-  const enter = (at: NodeId) => {
-    const node = graph.node(at);
-    const next = [
-      ...childrenOf(graph, at).map(([, child]) => child),
-      ...(node.kind === 'schema' ? [node.ref, node.conjunction].filter((child) => child !== undefined) : []),
-    ].filter((child) => child >= start);
-    if (next.includes(at)) {
-      holdingItself.add(at);
-    }
-    frames.push({ id: at, order: entered, low: entered, next });
-    open.set(at, entered);
-    stack.push(at);
-    entered += 1;
-  };
-  enter(id);
-  for (let frame = frames.at(-1); frame !== undefined; frame = frames.at(-1)) {
-    const child = frame.next.pop();
-    const order = child === undefined ? undefined : open.get(child);
-    if (order !== undefined) {
-      frame.low = Math.min(frame.low, order);
-    } else if (child === undefined) {
-      frames.pop();
-      const parent = frames.at(-1);
-      if (parent !== undefined) {
-        parent.low = Math.min(parent.low, frame.low);
-      }
-      if (frame.low === frame.order) {
-        const members = stack.splice(stack.lastIndexOf(frame.id));
-        members.forEach((member) => {
-          open.delete(member);
-          closed.set(member, members.length > 1 || holdingItself.has(member));
-        });
-      }
-    } else if (!closed.has(child)) {
-      enter(child);
-    }
-  }
+  walkComponents(
+    id,
+    (at, order) => {
+      const node = graph.node(at);
+      const next = [
+        ...childrenOf(graph, at).map(([, child]) => child),
+        ...(node.kind === 'schema' ? [node.ref, node.conjunction].filter((child) => child !== undefined) : []),
+      ].filter((child) => child >= start);
+      // A node holding itself is on a cycle, which a component of one would not show
+      return { id: at, order, low: order, next, holdsItself: next.includes(at) };
+    },
+    (child) => closed.has(child),
+    (members) => {
+      members.forEach((member) => closed.set(member.id, members.length > 1 || member.holdsItself));
+    },
+  );
   return closed.get(id) === true;
 }
 
@@ -1838,13 +1863,7 @@ function walkFrom<S extends StrictRJSFSchema>(
   // below `start` is read from `base`, by the rule `recursiveChoices()` keeps to
   const leadOf = (id: NodeId) => (id < start ? base?.leadOf(id) : leads.get(id));
   const narrows = (id: NodeId) => (id < start ? base?.narrows(id) === true : narrowing.has(id));
-  const open = new Map<NodeId, number>();
-  const stack: Frame[] = [];
-  const frames: Frame[] = [];
-  let entered = 0;
-  const enter = (id: NodeId) => {
-    const order = entered;
-    entered += 1;
+  const enter = (id: NodeId, order: number): Frame => {
     const node = graph.node(id);
     const raw: unknown = node.kind === 'schema' ? node.raw : undefined;
     const held = childrenOf(graph, id);
@@ -1855,7 +1874,7 @@ function walkFrom<S extends StrictRJSFSchema>(
     const conjuncts = node.kind === 'schema' ? conjunctsOf(held, node.ref) : [];
     const evaluated =
       node.kind === 'schema' && EVALUATING_KEYWORDS.some((keyword) => keyword in node.raw) ? conjuncts : [];
-    const frame = {
+    return {
       id,
       order,
       low: order,
@@ -1866,26 +1885,11 @@ function walkFrom<S extends StrictRJSFSchema>(
       conjuncts,
       evaluated,
     };
-    open.set(id, order);
-    stack.push(frame);
-    frames.push(frame);
   };
-  const leave = (frame: Frame) => {
-    frames.pop();
-    const parent = frames.at(-1);
-    if (parent !== undefined) {
-      parent.low = Math.min(parent.low, frame.low);
-    }
-    if (frame.low !== frame.order) {
-      return;
-    }
-    const members = stack.splice(stack.lastIndexOf(frame));
+  const close = (members: Frame[], frame: Frame) => {
     const component = new Set(members.map((member) => member.id));
     const inComponent = (child: NodeId) => component.has(child);
-    members.forEach((member) => {
-      open.delete(member.id);
-      walked.add(member.id);
-    });
+    members.forEach((member) => walked.add(member.id));
     const recurs = members.length > 1 || frame.applied.includes(frame.id);
     const branching = recurs
       ? branchingNodes(graph, new Map(members.map(({ id, held, beside }) => [id, { held, beside }])))
@@ -1925,18 +1929,7 @@ function walkFrom<S extends StrictRJSFSchema>(
       .filter(({ held }) => held.some(([[keyword], child]) => PART_KEYWORDS.has(keyword) && leadOf(child)))
       .forEach((member) => holders.add(member.id));
   };
-  enter(root);
-  for (let frame = frames.at(-1); frame !== undefined; frame = frames.at(-1)) {
-    const child = frame.next.pop();
-    const order = child === undefined ? undefined : open.get(child);
-    if (order !== undefined) {
-      frame.low = Math.min(frame.low, order);
-    } else if (child === undefined) {
-      leave(frame);
-    } else if (!walked.has(child)) {
-      enter(child);
-    }
-  }
+  walkComponents(root, enter, (child) => walked.has(child), close);
 }
 
 /** Returns, for each node of the root `graph` that holds a subschema `reachedFrom()` reaches, or holds one that does
