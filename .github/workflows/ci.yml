@@ -121,6 +121,9 @@ jobs:
       - run: pnpm test ${{ matrix.nx-filter }}="$THEMES"
         env:
           THEMES: '@rjsf/antd,@rjsf/chakra-ui,@rjsf/daisyui,@rjsf/fluentui-rc,@rjsf/mantine,@rjsf/mui,@rjsf/react-bootstrap,@rjsf/shadcn'
+      # Every retrieval the utils tests make, made again without the views cache, see packages/utils/test/checkViewReuse.ts
+      - if: matrix.shard == 'others'
+        run: pnpm --filter @rjsf/utils run test:views
 
   deploy_playground_and_docs:
     runs-on: ubuntu-latest
