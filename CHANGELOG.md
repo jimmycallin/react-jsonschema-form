@@ -28,6 +28,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change `omitExtraData()` called without a `fieldState` to pick each `anyOf`/`oneOf` option as `getClosestMatchingOption()` does, the option a field shows for the data, rather than with its `additionalProperties: false` relaxed. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-picks-the-option-a-field-shows) ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
 - Fix `omitExtraData()` dropping the keys only an `anyOf`/`oneOf` option describes from the items of an array property the object beside the option describes too ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
 - Change `getValidationSchemas()` to no longer list a copy of each `anyOf`/`oneOf` option with its `additionalProperties: false` relaxed, so code from a validator's `compileSchemaValidatorsCode()` holds fewer schemas ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
+- Change `getValidationSchemas()` to list, for each option of a `dependencies` `oneOf`, the option's declaration of the dependency's property, which the value the data holds for it is checked against, in place of an object schema wrapping it, so precompiled code generated with 7.0.0-beta.2 or earlier has to be regenerated for such a schema ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
 
 ## @rjsf/validator-ajv8
 
@@ -36,11 +37,13 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change a schema whose `$schema` names a draft its validator doesn't support to no longer be validated as the validator's own draft, including where it has a `oneOf`, `anyOf` or `if`: every validation reports one error that says what to change, such as the entry point to import the validator from, in place of `no schema with key or ref "…"`, and `compileSchemaValidators()` throws it too, naming the `AjvClass` to pass. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ajv8-unsupported-schema-draft-fails-every-validation) ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009), [#3750](https://github.com/rjsf-team/react-jsonschema-form/issues/3750))
 - Change `isValid()` to log one console warning that says what to change, such as the entry point to import the validator from, when the root schema declares a draft the validator doesn't support, since it still matches options and conditions against that root ([#6009](https://github.com/rjsf-team/react-jsonschema-form/pull/6009))
 - Change `compileSchemaValidatorsCode()` to no longer compile a copy of each `anyOf`/`oneOf` option with its `additionalProperties: false` relaxed, so precompiled code is smaller; code generated before still works ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
+- Change `compileSchemaValidatorsCode()` to compile, for each option of a `dependencies` `oneOf`, the option's declaration of the dependency's property rather than an object schema wrapping it, so code generated with 7.0.0-beta.2 or earlier has to be regenerated for such a schema ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
 
 ## @rjsf/validator-ata
 
 - Fix errors under a `$ref` to an `$anchor` not naming their property by the label the form shows it with, where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Change `compileSchemaValidatorsCode()` to no longer compile a copy of each `anyOf`/`oneOf` option with its `additionalProperties: false` relaxed, so precompiled code is smaller; code generated before still works ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
+- Change `compileSchemaValidatorsCode()` to compile, for each option of a `dependencies` `oneOf`, the option's declaration of the dependency's property rather than an object schema wrapping it, so code generated with 7.0.0-beta.2 or earlier has to be regenerated for such a schema ([#XXXX](https://github.com/rjsf-team/react-jsonschema-form/pull/XXXX))
 
 ## @rjsf/validator-cfworker
 

@@ -313,7 +313,7 @@ describe('getValidationSchemas()', () => {
     expect(kinds).toEqual([{ $ref: '#/definitions/S/oneOf/0/properties/kind' }]);
   });
 
-  it("lists the condition each option of a dependency's oneOf is matched on", () => {
+  it("lists the declaration each option of a dependency's oneOf is matched on by the dependency's value", () => {
     const schema: RJSFSchema = {
       definitions: { refOption: { properties: { pet: { const: 'cat' } } } },
       properties: { pet: { type: 'string' } },
@@ -323,8 +323,8 @@ describe('getValidationSchemas()', () => {
     };
     expect(listed(schema)).toEqual(
       expect.arrayContaining([
-        { type: 'object', properties: { pet: { $ref: '#/dependencies/pet/oneOf/0/properties/pet' } } },
-        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+        { $ref: '#/dependencies/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
       ]),
     );
   });
