@@ -56,6 +56,7 @@ import buildPlan, {
   childSeeds,
   conjoinDefinition,
   extraKeySeeds,
+  holdsFor,
   conjunctionOf,
   refDefinition,
   seedsAt,
@@ -72,6 +73,7 @@ import {
   extendChain,
   extraKeyProvenance,
   provenanceOf,
+  isProvenanceOf,
   readProvenance,
   rootProvenance,
   stamp,
@@ -142,8 +144,27 @@ export default function retrieveSchema<
   );
   if (isMemoized && isLeaf(graph, schema)) {
     leafViews.set(schema, { graph, view });
+    viewChecks.set(view, () => true);
   }
   return view;
+}
+
+/** For each memoized view, whether it holds for other data its field holds: its plan reads that data as it read the
+ * data it was built for, and the checks the view itself made hold
+ */
+const viewChecks = new WeakMap<object, (data: unknown) => boolean>();
+
+/** Returns whether `retrieveSchema()`, called as it was called to return `view`, would return `view` for `data` too, or
+ * a view equal to it, so a caller retrieving one field for many values, as the rows of a list, can reuse the views it
+ * was handed instead of retrieving every value's. A view whose field was retrieved for data that isn't `undefined` is
+ * only asked about such data
+ *
+ * @param view - A view `retrieveSchema()` returned
+ * @param data - The data to ask about
+ * @returns - Whether the view holds for it
+ */
+export function retrievesView(view: object, data: unknown): boolean {
+  return viewChecks.get(view)?.(data) === true;
 }
 
 /** Returns the root `schema` was retrieved from, where `retrieveSchema()` handed `schema` out, as it stands, for the
@@ -338,6 +359,11 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
   return { schema: buildView<S, F>(context, root, field, data, false, plan), plan };
 }
 
+/** The field each unstamped schema is the root of, by the graph it was adopted into, so that a schema retrieved for
+ * every row of a list is adopted and its provenance interned once
+ */
+const adoptedFields = new WeakMap<object, WeakMap<object, Provenance>>();
+
 /** Returns the field `schema` is the schema of. An unstamped schema, or one stamped for another root, is a call root.
  * A copy of a handed-out schema, such as an option merged with what it inherits or a custom field's spread with a
  * keyword of its own, is planned from its own keywords, with the ref path and chain of the field it copies, and for an
@@ -351,8 +377,19 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
 export function fieldOf<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, schema: S): Provenance<S> {
   const stamped = readProvenance<S>(schema, graph);
   if (stamped === undefined) {
+    let byGraph = adoptedFields.get(graph);
+    if (byGraph === undefined) {
+      byGraph = new WeakMap();
+      adoptedFields.set(graph, byGraph);
+    }
+    const known = byGraph.get(schema);
+    if (isProvenanceOf<S>(known, graph)) {
+      return known;
+    }
     const adopted = graph.adopt(schema);
-    return rootProvenance(adopted.graph, [{ node: adopted.node, refPath: [] }]);
+    const field = rootProvenance(adopted.graph, [{ node: adopted.node, refPath: [] }]);
+    byGraph.set(schema, field);
+    return field;
   }
   if (isHandedOut(schema)) {
     return stamped;
@@ -1014,7 +1051,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const selected: unknown = selectedOption === undefined ? undefined : xxxOf?.options[selectedOption];
   let option: S | undefined;
   if (isSchemaObject<S>(selected)) {
-    option = retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, data);
+    const retrievedOption = retrieveSchema<unknown, S, F>(context, selected, graph.rawRoot, data);
+    // The option's extra-key keywords are joined in as retrieved for the data, so the view holds where the option does
+    holds.push((dataToCheck) => retrievesView(retrievedOption, dataToCheck));
+    option = retrievedOption;
   } else if (selected !== undefined) {
     option = schemaOfBoolean(Boolean(selected), graph.rawRoot);
   }
@@ -1080,6 +1120,10 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // or extra keys were resolved for the data, or typed by it, holds for that data alone
   if (!resolvedOptions && !stubsExtraKeys && !typedAsKey) {
     views.set(viewKey, { view, holds });
+    viewChecks.set(
+      view,
+      (dataToCheck) => holdsFor(plan, dataToCheck, dataToCheck) && holds.every((holdsToo) => holdsToo(dataToCheck)),
+    );
   }
   return view;
 }

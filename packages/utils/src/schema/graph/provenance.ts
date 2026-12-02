@@ -111,7 +111,10 @@ export function extendChain(graph: object, chain: GuardChain | undefined, setKey
 }
 
 /** Whether `value` is a provenance planned in `graph` or in a graph extending it with a schema from outside the root */
-function isProvenanceOf<S extends StrictRJSFSchema>(value: unknown, graph: SchemaGraph<S>): value is Provenance<S> {
+export function isProvenanceOf<S extends StrictRJSFSchema>(
+  value: unknown,
+  graph: SchemaGraph<S>,
+): value is Provenance<S> {
   if (typeof value !== 'object' || value === null) {
     return false;
   }

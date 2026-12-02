@@ -61,6 +61,30 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({ a: 'x' });
         testValidator.reset?.();
       });
+      it('drops an optional object holding only empty values that the option a field shows renders', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          oneOf: [
+            {
+              properties: {
+                kind: { type: 'string' },
+                nested: { type: 'object', properties: { x: { type: 'string' } } },
+              },
+            },
+          ],
+        };
+        expect(
+          omitExtraData({ validator: testValidator }, schema, schema, { kind: 'a', nested: { x: '' } }, showing(0)),
+        ).toEqual({ kind: 'a' });
+      });
+      it('keeps each row of a list of options as the option it shows renders it', () => {
+        const schema: RJSFSchema = { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'number' }] } };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b', 'c'], showing(0))).toEqual([
+          'a',
+          'b',
+          'c',
+        ]);
+      });
       it('keeps what either field renders of a key an object and the option beside it both declare', () => {
         const schema: RJSFSchema = {
           type: 'object',

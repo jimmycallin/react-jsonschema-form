@@ -325,13 +325,55 @@ export function renderedOptionTitles<
  * shortcut: a `customMergeAllOf`'s rebuilt options keep no record of what they were built from, so its lists are read
  * as written; upgrade if such a merge's fields need the form's pick
  */
-function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
-  context: SchemaContext<S, F>,
+function renderedOptions<S extends StrictRJSFSchema>(
   retrieved: readonly unknown[] | undefined,
   options: readonly unknown[],
   rootSchema: S,
-  data: unknown,
+  retrieve: (schema: S) => S,
 ): { views: S[]; written: number[] | undefined } {
+  const { written, offered } = offeredOptions<S>(retrieved, options, rootSchema);
+  return {
+    views: offered.map(({ option, retrievable }) => {
+      const schema = isSchemaObject<S>(option) ? option : emptySchema<S>();
+      return retrievable ? retrieve(schema) : schema;
+    }),
+    written,
+  };
+}
+
+/** What `renderedOptions()` reads of the lists alone, by the lists and the root: each option it offers, and whether it
+ * can be retrieved
+ */
+const offeredLists = new WeakMap<object, WeakMap<object, WeakMap<object, OfferedOptions>>>();
+
+interface OfferedOptions {
+  readonly written: number[] | undefined;
+  readonly offered: readonly { readonly option: unknown; readonly retrievable: boolean }[];
+}
+
+/** The map `map` holds under `key`, made where it holds none */
+function levelOf<V>(map: WeakMap<object, WeakMap<object, V>>, key: object): WeakMap<object, V> {
+  let level = map.get(key);
+  if (level === undefined) {
+    level = new WeakMap();
+    map.set(key, level);
+  }
+  return level;
+}
+
+/** Returns the options `renderedOptions()` offers for the lists `retrieved` and `options`, with the index in `options`
+ * each stands for where they are those `retrieved` holds, as it reads them whatever the data
+ */
+function offeredOptions<S extends StrictRJSFSchema>(
+  retrieved: readonly unknown[] | undefined,
+  options: readonly unknown[],
+  rootSchema: S,
+): OfferedOptions {
+  const byOptions = levelOf(levelOf(offeredLists, retrieved ?? options), options);
+  const known = byOptions.get(rootSchema);
+  if (known) {
+    return known;
+  }
   const written =
     retrieved &&
     writtenIndices<S>(
@@ -339,19 +381,16 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
       options,
       rootSchema,
     );
-  const offered = written && retrieved ? retrieved : options;
-  return {
-    // An option reaching a `$ref` that names nothing can't be retrieved, so it is scored as written, which reads it as
-    // holding nothing
-    views: offered.map((option) => {
-      const schema = isSchemaObject<S>(option) ? option : emptySchema<S>();
-      const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-      return retrievesWithoutThrowing<S>(graph, node)
-        ? retrieveSchema<unknown, S, F>(context, schema, rootSchema, data)
-        : schema;
-    }),
-    written,
-  };
+  // An option reaching a `$ref` that names nothing can't be retrieved, so it is scored as written, which reads it as
+  // holding nothing
+  const offered = (written && retrieved ? retrieved : options).map((option) => {
+    const schema = isSchemaObject<S>(option) ? option : emptySchema<S>();
+    const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
+    return { option, retrievable: retrievesWithoutThrowing<S>(graph, node) };
+  });
+  const result = { written, offered };
+  byOptions.set(rootSchema, result);
+  return result;
 }
 
 /** Returns the index of the option the field at `path` offering `options` shows for `data`: the one `fieldState` says
@@ -376,6 +415,8 @@ function renderedOptions<S extends StrictRJSFSchema, F extends FormContextType>(
  * @param data - The field's data, or the value it is matched by
  * @param [retrieved] - The list the field retrieved for its data renders, where the caller has it, as for a list an
  *        `allOf` entry offers a field holding no list of its own, whose product of the lists `schema` doesn't hold
+ * @param [retrieve] - Retrieves an option for `data`, `retrieveSchema()` unless the caller retrieves it its own way, as
+ *        one reusing the views it retrieved for other values does
  * @returns - The index of the option shown, or -1 for none
  */
 export default function fieldShownOption<
@@ -390,14 +431,14 @@ export default function fieldShownOption<
   rootSchema: S,
   data: unknown,
   retrieved?: readonly unknown[],
+  retrieve: (offered: S) => S = (offered) => retrieveSchema<unknown, S, F>(context, offered, rootSchema, data),
 ): number {
   const keyword = OPTION_KEYWORDS.find((key) => schema[key] === options);
-  const { views, written } = renderedOptions<S, F>(
-    context,
+  const { views, written } = renderedOptions<S>(
     retrieved ?? (keyword && retrieveSchema<unknown, S, F>(context, schema, rootSchema, data)[keyword]),
     options,
     rootSchema,
-    data,
+    retrieve,
   );
   const discriminator = getDiscriminatorFieldFromSchema<S>(schema);
   const index = fieldState

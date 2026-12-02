@@ -262,11 +262,11 @@ export interface DataRead {
 /** Whether the build that made `plan` would read `data` and `depData` as it read the data it was made for, so it would
  * make the same plan: each read is made only where those before it read the same, so they are replayed in order
  */
-function holdsFor<S extends StrictRJSFSchema>(
+export function holdsFor<S extends StrictRJSFSchema>(
   plan: MergePlan<S>,
   data: unknown,
   depData: unknown,
-  known: Map<string, unknown>,
+  known = new Map<string, unknown>(),
 ): boolean {
   return plan.reads.every(({ key, read, outcome }) =>
     Object.is(
