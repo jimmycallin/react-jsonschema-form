@@ -145,8 +145,8 @@ export default function omitExtraData<
   /** Whether `fieldSchema` is a `$ref` naming a `false` definition, which the form retrieves as `{}` but no value meets */
   function namesFalse(fieldSchema: S): boolean {
     const { graph, node } = nodeOfSchema<S>(fieldSchema, rootSchema);
-    const { ref } = graph.node(node) as { ref?: number };
-    const target = ref === undefined ? undefined : graph.node(ref);
+    const own = graph.node(node);
+    const target = own.kind === 'schema' && own.ref !== undefined ? graph.node(own.ref) : undefined;
     return target?.kind === 'boolean' && !target.value;
   }
 

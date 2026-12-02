@@ -59,7 +59,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         testValidator.setReturnValues({ isValid: (target: unknown) => !JSON.stringify(target).includes('/oneOf/0') });
         expect(getClosestMatchingOption({ validator: testValidator }, schema, formData, options)).toBe(1);
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({ a: 'x' });
-        testValidator.reset();
+        testValidator.reset?.();
       });
       it('keeps what either field renders of a key an object and the option beside it both declare', () => {
         const schema: RJSFSchema = {
