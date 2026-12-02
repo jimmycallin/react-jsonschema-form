@@ -339,8 +339,8 @@ describe('getValidationSchemas()', () => {
     };
     expect(listed(schema)).toEqual(
       expect.arrayContaining([
-        { type: 'object', properties: { pet: { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' } } },
-        { type: 'object', properties: { pet: { $ref: '#/definitions/refOption/properties/pet' } } },
+        { $ref: '#/dependentSchemas/pet/oneOf/0/properties/pet' },
+        { $ref: '#/definitions/refOption/properties/pet' },
       ]),
     );
   });
@@ -354,10 +354,7 @@ describe('getValidationSchemas()', () => {
           owner: { properties: { pet: { type: 'string' } }, [keyword]: { pet: { $ref: '#/definitions/pets' } } },
         },
       };
-      expect(listed(schema)).toContainEqual({
-        type: 'object',
-        properties: { pet: { $ref: '#/definitions/pets/oneOf/0/properties/pet' } },
-      });
+      expect(listed(schema)).toContainEqual({ $ref: '#/definitions/pets/oneOf/0/properties/pet' });
     },
   );
 

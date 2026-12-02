@@ -1559,10 +1559,7 @@ describe('dependencyCondition()', () => {
     };
     const graph = parseSchemaGraph(root);
     const condition = dependencyCondition(graph, nodeAt(graph, '/properties/sample/oneOf/0'), 'kind');
-    expect(condition).toEqual({
-      type: 'object',
-      properties: { kind: { $ref: '#/dependentSchemas/kind/oneOf/1/properties/kind' } },
-    });
+    expect(condition).toEqual({ $ref: '#/dependentSchemas/kind/oneOf/1/properties/kind' });
     expect(validationTargets(graph)).toContainEqual(condition);
   });
 });

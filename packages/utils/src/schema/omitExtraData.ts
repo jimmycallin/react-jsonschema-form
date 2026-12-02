@@ -41,15 +41,20 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
+import { fieldShownOptionOf, rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import { provenanceOf } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
-import retrieveSchema, { expandRefCycle, getValidationTarget, joinOptionExtraKeys } from './retrieveSchema.ts';
-import { EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
+import retrieveSchema, {
+  expandRefCycle,
+  getValidationTarget,
+  joinOptionExtraKeys,
+  stubExistingAdditionalProperties,
+} from './retrieveSchema.ts';
+import { DEPENDENT_SCHEMA_KEYWORDS, EXTRA_KEY_KEYWORDS } from './schemaKeywords.ts';
 
 /** Returns true when a form value is considered empty: null/undefined/'', an empty array, or a plain
  * object whose every own value is itself empty (recursive). Scalars like `0` and `false` are not empty.
@@ -292,39 +297,43 @@ export default function omitExtraData<
     }
     let option: S | undefined;
     let optionIndex = -1;
-    if (written) {
-      const index = fieldShownOption<S, F>(
-        context,
-        fieldState,
-        pathOf(place),
-        retrieved,
-        written,
-        rootSchema,
-        data,
-        written,
-      );
-      // An index naming no option, as -1 does for none shown, keeps nothing the options describe; a `false` option
-      // declares nothing to judge the data by, so it keeps the data as it is
-      if (index < 0) {
-        return undefined;
+    let customOwn: S | undefined;
+    // An index naming no option, as -1 does for none shown, and a `false` option render no field beside the object's
+    // own, so the object keeps what its own field renders
+    const shown = written
+      ? fieldShownOptionOf<S, F>(context, fieldState, pathOf(place), retrieved, written, rootSchema, data, written)
+      : undefined;
+    if (shown && shown.option !== undefined && shown.option !== false) {
+      optionIndex = shown.index;
+      // A custom field can show an option the list doesn't hold, in place of a listed one or past the list. It is read
+      // as an option of the list it stands in, so the object's field stubs the extra keys it opens, as for a listed one.
+      // The copy holds the string keys alone: the provenance of `field` would hand out the view of the listed option
+      let view: unknown;
+      if (written && shown.option !== written[shown.index]) {
+        const key = retrieved.oneOf === written ? ONE_OF_KEY : ANY_OF_KEY;
+        const list = [...written];
+        const at = shown.index < 0 ? list.length : shown.index;
+        list[at] = shown.option;
+        const ownField = schemaFrom(field, { ...Object.fromEntries(Object.entries(field)), [key]: list });
+        view = retrieveSchema<unknown, S, F>(context, ownField, rootSchema, data, true)[key]?.[at];
       }
-      if (written[index] === false) {
-        return data;
+      if (isSchemaObject<S>(view)) {
+        option = view;
+        customOwn = stubExistingAdditionalProperties<unknown, S, F>(context, retrieved, rootSchema, data, option);
+      } else {
+        option = retrieveSchema<unknown, S, F>(
+          context,
+          isSchemaObject<S>(shown.option) ? shown.option : schemaFrom(rootSchema, {}),
+          rootSchema,
+          data,
+        );
       }
-      const shown = written[index];
-      option = retrieveSchema<unknown, S, F>(
-        context,
-        isSchemaObject<S>(shown) ? shown : schemaFrom(rootSchema, {}),
-        rootSchema,
-        data,
-      );
-      optionIndex = index;
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
           ? data
           : keep(getRenderedOptionSchema<S>(retrieved, option), data, place, [...shownAbove, ref], dropsEmpty, {
-              isDeclared: declaredKeys(field, option, isObject(data) ? data : {}, above?.isDeclared),
+              isDeclared: declaredKeys(field, retrieved, option, isObject(data) ? data : {}, above?.isDeclared),
               closed: above?.closed === true || retrieved.additionalProperties === false,
             });
       }
@@ -346,14 +355,17 @@ export default function omitExtraData<
     }
     // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
     // option's field, each keeping the keys it renders
-    const own = option
-      ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex)
-      : retrieved;
-    const isDeclared = declaredKeys(field, option, data, above?.isDeclared);
+    const own =
+      customOwn ??
+      (option ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex) : retrieved);
+    const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = above?.closed === true || retrieved.additionalProperties === false;
     let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed);
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own
     for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
+      ownKept = keptByEither(ownKept, keep(entry, data, place, shownAbove, false, { isDeclared, closed }));
+    }
+    for (const entry of unreadDependencies(field, data)) {
       ownKept = keptByEither(ownKept, keep(entry, data, place, shownAbove, false, { isDeclared, closed }));
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
@@ -362,7 +374,7 @@ export default function omitExtraData<
       ? keptByEither(
           ownKept,
           keep(getRenderedOptionSchema<S>(retrieved, option), data, place, shownAbove, false, {
-            isDeclared: (key) => isDeclared(key) || declaredKeys(option, undefined, data)(key),
+            isDeclared: (key) => isDeclared(key) || declaredKeys(option, option, undefined, data)(key),
             closed,
           }),
         )
@@ -373,12 +385,39 @@ export default function omitExtraData<
     return kept;
   }
 
+  /** Returns the draft-07 `dependencies` entries of the object of `field` whose key `data` holds and the form may leave
+   * unread, as the merge plan does for a key the object doesn't declare, see `applyDependencies()` in the plan. Every
+   * entry whose key the data holds keeps the data it describes, as a form written for `dependencies` expects; one whose
+   * key the object's own `properties` declare is read by the plan, which merged it into the field already
+   */
+  function unreadDependencies(field: S, data: GenericObjectType): unknown[] {
+    if (!mergesAny(field)) {
+      return [];
+    }
+    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+    const own = field.properties ?? {};
+    return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id }) =>
+      graph
+        .subschemas(id, DEPENDENCIES_KEY)
+        .filter(([trigger]) => Object.hasOwn(data, trigger) && !Object.hasOwn(own, trigger))
+        .flatMap(([, entry]) => {
+          // A boolean entry declares no key to keep
+          const entryNode = graph.node(entry);
+          return entryNode.kind === 'schema' ? [entryNode.raw] : [];
+        }),
+    );
+  }
+
   /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
-   * `$ref` names or its `allOf` entries, a `dependencies` entry the data triggers, an option of a list beside
-   * `dependencies`, which retrieval merges in as the validator reads it, the option, or a field above, and not a `then` or `else` branch, as an `additionalProperties: false` beside them reads it (#5194)
+   * `$ref` names or its `allOf` entries, a `dependencies` or `dependentSchemas` entry the data triggers and the form
+   * reads, an option of a list beside `dependencies`, which retrieval merges in as the validator reads it, the option,
+   * or a field above, and not a `then` or `else` branch, as an `additionalProperties: false` beside them reads it
+   * (#5194). An entry the form leaves unread is one `retrieved`, the field retrieved for the data, still holds under its
+   * keyword, see `applyDependencies()` in the merge plan
    */
   function declaredKeys(
     field: S,
+    retrieved: S,
     option: S | undefined,
     data: GenericObjectType,
     declaredAbove?: (key: string) => boolean,
@@ -394,11 +433,17 @@ export default function omitExtraData<
         declaresUnconditionally<S>(graph, node, key) ||
         scopeOf<S>(graph, node, 'unconditional').some(
           ({ id, raw }) =>
-            graph
-              .subschemas(id, DEPENDENCIES_KEY)
-              .some(
-                ([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key),
-              ) ||
+            DEPENDENT_SCHEMA_KEYWORDS.some((keyword) => {
+              const unread: unknown = retrieved[keyword];
+              return graph
+                .subschemas(id, keyword)
+                .some(
+                  ([trigger, entry]) =>
+                    Object.hasOwn(data, trigger) &&
+                    !(isObject(unread) && Object.hasOwn(unread, trigger)) &&
+                    declaresUnconditionally<S>(graph, entry, key),
+                );
+            }) ||
             (Object.hasOwn(raw, DEPENDENCIES_KEY) &&
               [ANY_OF_KEY, ONE_OF_KEY].some((keyword) =>
                 graph.subschemas(id, keyword).some(([, listed]) => declaresUnconditionally<S>(graph, listed, key)),
