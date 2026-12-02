@@ -374,8 +374,8 @@ export default function omitExtraData<
   }
 
   /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
-   * `$ref` names or its `allOf` entries, or a `dependencies` entry the data triggers, the option, or a field above,
-   * and not a `then` or `else` branch, as an `additionalProperties: false` beside them reads it (#5194)
+   * `$ref` names or its `allOf` entries, a `dependencies` entry the data triggers, an option of a list beside
+   * `dependencies`, which retrieval merges in as the validator reads it, the option, or a field above, and not a `then` or `else` branch, as an `additionalProperties: false` beside them reads it (#5194)
    */
   function declaredKeys(
     field: S,
@@ -392,10 +392,17 @@ export default function omitExtraData<
       const { graph, node } = found;
       return (
         declaresUnconditionally<S>(graph, node, key) ||
-        scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
-          graph
-            .subschemas(id, DEPENDENCIES_KEY)
-            .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
+        scopeOf<S>(graph, node, 'unconditional').some(
+          ({ id, raw }) =>
+            graph
+              .subschemas(id, DEPENDENCIES_KEY)
+              .some(
+                ([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key),
+              ) ||
+            (Object.hasOwn(raw, DEPENDENCIES_KEY) &&
+              [ANY_OF_KEY, ONE_OF_KEY].some((keyword) =>
+                graph.subschemas(id, keyword).some(([, listed]) => declaresUnconditionally<S>(graph, listed, key)),
+              )),
         ) ||
         Object.hasOwn(option?.properties ?? {}, key)
       );
