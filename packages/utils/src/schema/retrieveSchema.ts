@@ -1076,9 +1076,9 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   }
   const view = handOut(keyView, field);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
-  // A view whose own plan read the data, whose options or extra keys were resolved for it, or typed by it, holds for
-  // that data alone
-  if (!plan.readsData && !resolvedOptions && !stubsExtraKeys && !typedAsKey) {
+  // A view holds for the data its plan holds for, as long as its children are planned as they were; one whose options
+  // or extra keys were resolved for the data, or typed by it, holds for that data alone
+  if (!resolvedOptions && !stubsExtraKeys && !typedAsKey) {
     views.set(viewKey, { view, holds });
   }
   return view;

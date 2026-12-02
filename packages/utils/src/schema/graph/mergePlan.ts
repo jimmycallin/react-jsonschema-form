@@ -247,7 +247,49 @@ export interface MergePlan<S extends StrictRJSFSchema = RJSFSchema> {
    * asked for an option; a plan that was not holds for any data
    */
   readonly readsData: boolean;
+  /** Each read of the data the build made, in order, with what it read: the plan holds for any data that reads the same */
+  readonly reads: readonly DataRead[];
 }
+
+/** A read of the data a plan's build made, and what it read */
+export interface DataRead {
+  /** Names the read, the same for the same read of any plan of the field */
+  readonly key: string;
+  readonly read: (data: unknown, depData: unknown) => unknown;
+  readonly outcome: unknown;
+}
+
+/** Whether the build that made `plan` would read `data` and `depData` as it read the data it was made for, so it would
+ * make the same plan: each read is made only where those before it read the same, so they are replayed in order
+ */
+function holdsFor<S extends StrictRJSFSchema>(
+  plan: MergePlan<S>,
+  data: unknown,
+  depData: unknown,
+  known: Map<string, unknown>,
+): boolean {
+  return plan.reads.every(({ key, read, outcome }) =>
+    Object.is(
+      readOnce(known, key, () => read(data, depData)),
+      outcome,
+    ),
+  );
+}
+
+/** Returns what the read `key` reads, reading it only where `known` doesn't hold it yet: the plans one build tries
+ * read the same data, as does the build when none holds for it
+ */
+function readOnce(known: Map<string, unknown>, key: string, read: () => unknown): unknown {
+  if (!known.has(key)) {
+    known.set(key, read());
+  }
+  return known.get(key);
+}
+
+/** How many plans built from other data a field keeps to reuse, which is how many ways its conditions and options are
+ * commonly decided among the rows of a list
+ */
+const SHARED_PLANS = 8;
 
 /** What `buildPlan()` plans a field from */
 export interface PlanInput<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType> {
@@ -1275,6 +1317,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   /** Whether the keywords of a seed hold an `if`, which `allOf: 'if'` merges the `allOf`s for */
   private seedHasCondition = false;
   private readsData = false;
+  private readonly reads: DataRead[] = [];
+  private readonly known: Map<string, unknown>;
   /** What the seeds, and the options being expanded, declare of the field's `type`, see `DeclaredTypes` */
   private declared: DeclaredTypes = NO_TYPES;
   /** Whether the field holds no value while it has no data, see `holdsNoValue()`, with the selected option being
@@ -1313,7 +1357,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     data: unknown,
     depData: unknown,
     policy: ResolvedPolicy<S>,
+    known: Map<string, unknown>,
   ) {
+    this.known = known;
     this.context = context;
     this.graph = graph;
     this.data = data;
@@ -1381,6 +1427,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       choices: this.choices,
       checked: this.checked,
       readsData: this.readsData,
+      reads: this.reads,
     };
   }
 
@@ -1840,6 +1887,13 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       : schemaFrom(schema, merged);
   }
 
+  /** Reads the data with `read`, recording what it read, see `MergePlan.reads` */
+  private read(key: string, read: (data: unknown, depData: unknown) => unknown): unknown {
+    const outcome = readOnce(this.known, key, () => read(this.data, this.depData));
+    this.reads.push({ key, read, outcome });
+    return outcome;
+  }
+
   /** Checks `condition`, see `CheckedCondition` */
   private holds(
     key: string,
@@ -1851,7 +1905,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   ): boolean | undefined {
     this.readsData = true;
     const checked = { key, site, condition, noValue: this.noValue, branches, reads, property };
-    const satisfied = checkCondition(this.context, this.graph, checked, this.depData);
+    const outcome = this.read(`c${key} ${site} ${this.noValue}`, (_, depData) =>
+      checkCondition(this.context, this.graph, checked, depData),
+    );
+    const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
     return satisfied;
   }
@@ -1964,7 +2021,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       },
     );
     const qualifies = ([key]: [string, unknown]) =>
-      getByPath(this.depData, key) !== undefined && (declared === undefined || declared.has(key));
+      (declared === undefined || declared.has(key)) &&
+      this.read(`d${key}`, (_, depData) => getByPath(depData, key) !== undefined) === true;
     for (let index = pending.findIndex(qualifies); index >= 0; index = pending.findIndex(qualifies)) {
       const [[key, dependency]] = pending.splice(index, 1);
       if (Array.isArray(dependency)) {
@@ -2017,7 +2075,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       if (
         chosen !== undefined &&
         options.every(closes) &&
-        this.context.validator.isValid(targetOf(this.graph, chosen.id), this.depData, this.graph.rawRoot)
+        this.read(`v${chosen.id}`, (_, depData) =>
+          this.context.validator.isValid(targetOf(this.graph, chosen.id), depData, this.graph.rawRoot),
+        ) === true
       ) {
         const switches = options
           .filter((option) => option !== chosen.id)
@@ -2092,8 +2152,12 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     };
     const selectOption = dependencies || !this.policy.dependencyOptionsOnly ? this.policy.selectOption : undefined;
     this.readsData ||= selectOption !== undefined;
-    const chosen = selectOption?.({ ...request, graph: this.graph, data: this.data, depData: this.depData });
-    const selected = chosen !== undefined && chosen >= 0 && chosen < options.length ? chosen : undefined;
+    const chosen =
+      selectOption &&
+      this.read(`o${keyword} ${provider.node.id} ${provider.refPath.join('.')} ${dependencies}`, (data, depData) =>
+        selectOption({ ...request, graph: this.graph, data, depData }),
+      );
+    const selected = typeof chosen === 'number' && chosen >= 0 && chosen < options.length ? chosen : undefined;
     this.choices.push({ ...request, selected, declared: this.declared });
     const optionRefPath = this.policy.optionsInheritRefPath ? provider.refPath : [];
     const option = selected === undefined ? undefined : this.expandOption(options[selected], optionRefPath);
@@ -2200,9 +2264,16 @@ export default function buildPlan<S extends StrictRJSFSchema = RJSFSchema, F ext
   if (isPlanOf(memoized, graph)) {
     return memoized;
   }
-  const plan = new PlanBuilder(context, graph, data, depData, resolved).build(seeds);
+  const known = new Map<string, unknown>();
+  const shared = plans.peekShared(keys).find((candidate) => holdsFor(candidate, data, depData, known));
+  if (isPlanOf(shared, graph)) {
+    plans.setLatest(keys, [data, depData], shared);
+    return shared;
+  }
+  const plan = new PlanBuilder(context, graph, data, depData, resolved, known).build(seeds);
   if (plan.readsData) {
     plans.setLatest(keys, [data, depData], plan);
+    plans.share(keys, plan, SHARED_PLANS);
   } else {
     plans.set(keys, plan);
   }

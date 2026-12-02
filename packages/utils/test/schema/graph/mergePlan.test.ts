@@ -893,31 +893,33 @@ describe('buildPlan()', () => {
   describe('memoization', () => {
     it('returns the same plan for the same graph, seeds, data, policy and context', () => {
       const context = { validator: miniValidator() };
-      const graph = parseSchemaGraph({ type: 'string', if: { minLength: 1 }, then: { title: 't' } });
+      const graph = parseSchemaGraph({ type: 'string', if: { maxLength: 1 }, then: { title: 't' } });
       const seeds = [{ node: graph.root, refPath: [] }];
       const data = 'x';
       const plan = buildPlan({ context, graph, seeds, data });
       expect(buildPlan({ context, graph, seeds: [{ node: graph.root, refPath: [] }], data })).toBe(plan);
-      expect(buildPlan({ context, graph, seeds, data: 'y' })).not.toBe(plan);
+      expect(buildPlan({ context, graph, seeds, data: 'y' })).toBe(plan);
+      expect(buildPlan({ context, graph, seeds, data: 'xy' })).not.toBe(plan);
       expect(buildPlan({ context, graph, seeds, data, policy: { allOf: false } })).not.toBe(plan);
       expect(buildPlan({ context: { validator: miniValidator() }, graph, seeds, data })).not.toBe(plan);
       expect(plan.graph).toBe(graph);
     });
-    it('keeps the plan for the last value a field held', () => {
+    it('shares one plan among the values that decide the field the same way', () => {
       const context = { validator: miniValidator() };
-      const graph = parseSchemaGraph({ type: 'string', if: { minLength: 2 }, then: { title: 't' } });
+      const graph = parseSchemaGraph({ type: 'string', if: { maxLength: 1 }, then: { title: 't' } });
       const seeds = [{ node: graph.root, refPath: [] }];
       const planFor = (data: unknown) => buildPlan({ context, graph, seeds, data });
       const none = planFor(undefined);
       expect(planFor(undefined)).toBe(none);
-      expect(planFor(null)).toBe(planFor(null));
-      expect(planFor(undefined)).not.toBe(none);
-      const first = planFor('ab');
-      expect(planFor('ab')).toBe(first);
-      const second = planFor('abc');
-      expect(planFor('abc')).toBe(second);
-      expect(planFor('ab')).not.toBe(first);
-      expect(planFor(1)).not.toBe(planFor(2));
+      const met = planFor('a');
+      const unmet = planFor('ab');
+      expect(unmet).not.toBe(met);
+      expect(planFor('b')).toBe(met);
+      expect(planFor('abc')).toBe(unmet);
+      expect(planFor('a')).toBe(met);
+      expect(met.schema.title).toBe('t');
+      expect(unmet.schema.title).toBeUndefined();
+      expect(planFor(1)).toBe(planFor(2));
     });
     it('checks a condition on a string once while it is the last one checked', () => {
       const validator = miniValidator();

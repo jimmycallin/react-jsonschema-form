@@ -162,6 +162,21 @@ export default function omitExtraData<
 
   /** The names the field that kept each object requires of it */
   const requiredOfKept = new WeakMap<object, readonly string[]>();
+  // The rows of a list share the views of the object and the option it shows, so each pair is joined once
+  const joins = new WeakMap<S, WeakMap<S, S>>();
+  const joined = (own: S, option: S): S => {
+    let byOption = joins.get(own);
+    if (byOption === undefined) {
+      byOption = new WeakMap();
+      joins.set(own, byOption);
+    }
+    let join = byOption.get(option);
+    if (join === undefined) {
+      join = joinOptionExtraKeys<S>(own, option);
+      byOption.set(option, join);
+    }
+    return join;
+  };
 
   function omit(
     fieldSchema: unknown,
@@ -204,24 +219,17 @@ export default function omitExtraData<
       return false;
     }
     const provenance = provenanceOf<S>(fieldSchema);
-    let declaration: unknown = fieldSchema;
     if (provenance) {
       const { seeds, optionOf, declared, stubsOwnExtraKeys, extraKey, graph } = provenance;
       if (!isHandedOut(fieldSchema) || seeds.length !== 1 || optionOf || declared || stubsOwnExtraKeys || extraKey) {
         return false;
       }
       const node = graph.node(seeds[0].node);
-      if (node.kind !== 'schema') {
+      if (node.kind !== 'schema' || mergesAny(node.raw)) {
         return false;
       }
-      declaration = node.raw;
     }
-    return (
-      isObject(declaration) &&
-      !mergesAny(declaration) &&
-      (declaration === fieldSchema || !mergesAny(fieldSchema)) &&
-      !absentKeywordAllows<S, F>(context, fieldSchema)
-    );
+    return !mergesAny(fieldSchema) && !absentKeywordAllows<S, F>(context, fieldSchema);
   }
 
   /** Keeps what the field of `fieldSchema` renders of `data` */
@@ -382,19 +390,20 @@ export default function omitExtraData<
     isDeclared: (key: string) => boolean,
     closed: boolean,
   ): GenericObjectType {
-    const keywords = option ? joinOptionExtraKeys<S>(own, option) : own;
+    const keywords = option ? joined(own, option) : own;
     const extra = absentKeywordAllows<S, F>(context, keywords) ? true : additionalPropertiesKeyword<S>(keywords);
-    const byPattern = (key: string) => Object.keys(getMatchingPatternProperties<S>(keywords, key)).length > 0;
-    const patternForbids = (key: string) =>
-      Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
-    const takes = (key: string, property: unknown) =>
+    const takes = (key: string, property: unknown, byPattern: boolean) =>
       hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
-        ? byPattern(key) || (extra !== undefined && extra !== false)
-        : (extra !== false && !closed) || isDeclared(key) || byPattern(key);
+        ? byPattern || (extra !== undefined && extra !== false)
+        : (extra !== false && !closed) || isDeclared(key) || byPattern;
     const required = new Set(own.required ?? []);
     const kept: GenericObjectType = {};
     for (const [key, property] of Object.entries(own.properties ?? {})) {
-      if (Object.hasOwn(data, key) && !patternForbids(key) && takes(key, property)) {
+      const patterns =
+        keywords.patternProperties === undefined || !Object.hasOwn(data, key)
+          ? []
+          : Object.values(getMatchingPatternProperties<S>(keywords, key));
+      if (Object.hasOwn(data, key) && !patterns.includes(false) && takes(key, property, patterns.length > 0)) {
         const value = omit(property, data[key], [...path, key], required.has(key));
         if (value !== undefined) {
           setOwn(kept, key, value);

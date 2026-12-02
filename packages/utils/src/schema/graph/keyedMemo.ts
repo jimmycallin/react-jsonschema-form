@@ -6,6 +6,7 @@ interface MemoLevel<V> {
   readonly byValue: Map<unknown, MemoLevel<V>>;
   entry?: { readonly value: V };
   latest?: { readonly data: readonly unknown[]; readonly value: V };
+  shared?: V[];
 }
 
 function createLevel<V>(): MemoLevel<V> {
@@ -128,5 +129,25 @@ export default class KeyedMemo<V> {
     if (!data.some((datum) => typeof datum === 'object' && datum !== null)) {
       this.level(keys).latest = { data, value };
     }
+  }
+
+  /** Returns the values stored under `keys` for data their caller judges by itself, most recently stored first
+   *
+   * @param keys - The keys, in order
+   * @returns - The values, none where none is stored
+   */
+  peekShared(keys: readonly unknown[]): readonly V[] {
+    return this.find(keys)?.shared ?? [];
+  }
+
+  /** Stores `value` under `keys` for any data its caller judges it holds for, keeping the `limit` most recent
+   *
+   * @param keys - The keys, in order
+   * @param value - The value to store
+   * @param limit - How many values to keep
+   */
+  share(keys: readonly unknown[], value: V, limit: number): void {
+    const level = this.level(keys);
+    level.shared = [value, ...(level.shared ?? []).slice(0, limit - 1)];
   }
 }
