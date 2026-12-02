@@ -164,6 +164,22 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     });
   });
 
+  describe('an option whose additionalProperties: false forbids a key of the data', () => {
+    const options: RJSFSchema[] = [
+      { properties: { a: { type: 'string' }, b: { type: 'string' } }, additionalProperties: false },
+      { properties: { a: { type: 'string' }, d: { type: 'string' } } },
+    ];
+    const schema: RJSFSchema = { type: 'object', oneOf: options };
+    const formData = { a: 'x', b: 'y', z: 1 };
+    it.each([
+      ['precompiled', buildPrecompiledValidator(schema)],
+      ['runtime', customizeValidator()],
+    ])('omitExtraData() keeps the option a field shows for the data, under a %s validator', (_, validator) => {
+      expect(getClosestMatchingOption({ validator }, schema, formData, options)).toBe(1);
+      expect(omitExtraData({ validator }, schema, schema, formData)).toEqual({ a: 'x' });
+    });
+  });
+
   describe('$ref options (branches defined via $ref to strict definitions)', () => {
     let validator: ReturnType<typeof buildPrecompiledValidator>;
 
