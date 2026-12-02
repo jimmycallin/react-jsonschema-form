@@ -1,4 +1,4 @@
-import { createSchemaUtils, isObject, noop, omitExtraData } from '../../src/index.ts';
+import { createSchemaUtils, getClosestMatchingOption, isObject, noop, omitExtraData } from '../../src/index.ts';
 import type { FormFieldState, RJSFSchema } from '../../src/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
@@ -49,6 +49,18 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
   describe('omitExtraData()', () => {
     describe('reading the fields as the form renders them', () => {
       const showing = (index: number): FormFieldState => ({ selectedOption: () => index, isExpanded: () => false });
+      it('keeps without a fieldState the option a field shows for the data, which a key its additionalProperties: false forbids rules out', () => {
+        const options: RJSFSchema[] = [
+          { properties: { a: { type: 'string' }, b: { type: 'string' } }, additionalProperties: false },
+          { properties: { a: { type: 'string' }, d: { type: 'string' } } },
+        ];
+        const schema: RJSFSchema = { type: 'object', oneOf: options };
+        const formData = { a: 'x', b: 'y', z: 1 };
+        testValidator.setReturnValues({ isValid: (target: unknown) => !JSON.stringify(target).includes('/oneOf/0') });
+        expect(getClosestMatchingOption({ validator: testValidator }, schema, formData, options)).toBe(1);
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({ a: 'x' });
+        testValidator.reset();
+      });
       it('keeps what either field renders of a key an object and the option beside it both declare', () => {
         const schema: RJSFSchema = {
           type: 'object',
