@@ -1,31 +1,20 @@
-import type { JSONSchema7Definition } from 'json-schema';
-
 import {
   absentKeywordAllows,
   additionalPropertiesKeyword,
-  getAdditionalPropertySchema,
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
-import {
-  ADDITIONAL_PROPERTY_FLAG,
-  ANY_OF_KEY,
-  DEPENDENCIES_KEY,
-  ELSE_KEY,
-  IF_KEY,
-  ONE_OF_KEY,
-  REF_KEY,
-  THEN_KEY,
-} from '../constants.ts';
+import { ADDITIONAL_PROPERTY_FLAG, DEPENDENCIES_KEY, GUESSED_TYPE_FLAG, RJSF_REF_CYCLE_KEY } from '../constants.ts';
+import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
+import getXxxOfOptions from '../getXxxOfOptions.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
-import rendersOwnFieldBesideOption, { takesParentExtraKeys } from '../rendersOwnFieldBesideOption.ts';
-import { DECLARED_ABOVE_KEY } from '../schemaMarkers.ts';
+import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import setOwn from '../setOwn.ts';
 import type {
   FieldPathList,
@@ -36,67 +25,13 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
+import { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { closestOption } from './getClosestMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
-import { mergeAllOf } from './graph/mergePlan.ts';
-import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
-import resolveConstantOptions from './resolveConstantOptions.ts';
-import retrieveSchema, { conditionHolds, joinOptionExtraKeys, resolveOwnRef } from './retrieveSchema.ts';
-
-/** The `anyOf`/`oneOf` option `omitExtraData()` applied to an object, as the field holding it shows it */
-interface ShownOption<S extends StrictRJSFSchema> {
-  /** The option, as the field retrieves it for its data */
-  option?: S;
-  /** Whether the option's field takes the object's extra keys in the place of the object's own (see
-   * `getRenderedOptionSchema()`)
-   */
-  takesExtraKeys?: boolean;
-}
-
-/** The extra keys of an object, as the one field taking them judges them: the keys none of `declared` names, which the
- * extra-key keywords of `schema` describe
- */
-interface ExtraKeyJudge<S extends StrictRJSFSchema> {
-  /** The object's extra-key keywords, joined with those of the option it shows where the object's field takes them */
-  schema: S;
-  /** The names of the properties the object, the option it shows and the fields above it declare */
-  declared: Set<string>;
-}
-
-/** Returns `option` without the stubs `retrieveSchema()` makes among its `properties` for the extra keys of the data,
- * which the option takes no more than it declares
- */
-function withoutStubs<S extends StrictRJSFSchema>(option: S): S {
-  const { properties } = option;
-  if (!properties) {
-    return option;
-  }
-  const declared = Object.entries(properties).filter(
-    ([, property]) => !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG),
-  );
-  return declared.length === Object.keys(properties).length
-    ? option
-    : { ...option, properties: Object.fromEntries(declared) };
-}
-
-/** Returns how the field of `schema` judges its extra keys, joined with those of the `option` it shows: the keys the
- * schema, the option and the fields above declare are theirs, and the rest are described by the keywords of the two
- * joined (see `joinOptionExtraKeys()`)
- *
- * @param schema - The object schema
- * @param [option] - The option the object shows, as its field retrieves it
- * @returns - How the field judges the object's extra keys
- */
-function extraKeyJudgeOf<S extends StrictRJSFSchema>(schema: S, option?: S): ExtraKeyJudge<S> {
-  const declaredAbove: unknown = Reflect.get(schema, DECLARED_ABOVE_KEY);
-  const declared = new Set<string>([
-    ...Object.keys(schema.properties ?? {}),
-    ...Object.keys(option?.properties ?? {}),
-    ...(Array.isArray(declaredAbove) ? declaredAbove : []),
-  ]);
-  return { schema: option === undefined ? schema : joinOptionExtraKeys<S>(schema, option), declared };
-}
+import nodeOfSchema from './graph/nodeOfSchema.ts';
+import { schemaFrom } from './graph/schemaFrom.ts';
+import { declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
+import retrieveSchema, { expandRefCycle, getValidationTarget, joinOptionExtraKeys } from './retrieveSchema.ts';
 
 /** Returns true when a form value is considered empty: null/undefined/'', an empty array, or a plain
  * object whose every own value is itself empty (recursive). Scalars like `0` and `false` are not empty.
@@ -124,26 +59,37 @@ function dataOf(value: unknown): unknown {
   return value;
 }
 
-/** A recursive, schema-driven filter that walks `schema` and `formData` in lockstep, keeping only
- * values that are described by the schema. Handles `$ref`, `allOf`, `anyOf`, `oneOf`, `if/then/else`,
- * `patternProperties`, `additionalProperties`, `propertyNames`, and `dependencies`. Optional object properties whose
- * schema-filtered content is entirely empty (`null`, `undefined`, `''`, or an array or object holding only such values)
- * are pruned; required properties and scalar values are always kept when schema-defined.
- *
- * An object's shown `anyOf`/`oneOf` option is read as its field renders it, retrieved for the data, and the object's
- * extra keys are judged once, as the one field taking them stubs them: by the keywords of the object and the option
- * joined, or by the option's own field where it offers options of its own and takes them in the object's place.
- *
- * A property declared both beside a `$ref` and in the definition it names, or an option an `allOf` merge here rebuilds,
- * is a schema no `$id` resource holds, so a `$ref` inside it that a resource of its own wrote is resolved against the
- * root: filtering through it throws or reads the root's definition of the same name.
+/** Returns what two fields rendering the same value each kept of it, together: an object both kept takes the keys
+ * either kept, and an array the items either kept
+ */
+function keptByEither(first: unknown, second: unknown): unknown {
+  if (isObject(first) && isObject(second)) {
+    const kept: GenericObjectType = { ...first };
+    for (const [key, value] of Object.entries(second)) {
+      setOwn(kept, key, Object.hasOwn(kept, key) ? keptByEither(kept[key], value) : value);
+    }
+    return kept;
+  }
+  if (Array.isArray(first) && Array.isArray(second)) {
+    return Array.from({ length: Math.max(first.length, second.length) }, (_, i) => keptByEither(first[i], second[i]));
+  }
+  return first === undefined ? second : first;
+}
+
+/** Drops the data no field of the form renders. The walk reads the fields as the form renders them: each level is the
+ * schema `retrieveSchema()` retrieves for the data there, with its `$ref`, `allOf`, `if`/`then`/`else` and
+ * `dependencies` merged in and the data's extra keys stubbed where its extra-key keywords take them, and a field
+ * offering `anyOf`/`oneOf` options is read through the option it shows. So a key is kept exactly where the form renders
+ * a field for it. An optional object left holding only empty values (`null`, `undefined`, `''`, or an array or object
+ * holding only such values) is dropped; required properties and scalar values are kept.
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
  * @param schema - The schema for which to filter the formData
  * @param [rootSchema] - The root schema, used primarily to look up `$ref`s
  * @param [formData] - The data for the `Form`
  * @param [fieldState] - The option each field shows, so a field offering `anyOf`/`oneOf` options keeps the data its
- *        shown option describes. Without it, the option the data matches best
+ *        shown option describes. Without it, the option `getClosestMatchingOption()` picks for the data, as a field
+ *        with no selection shows it
  * @returns - The `formData` after omitting extra data, or `undefined` when `formData` is undefined
  */
 export default function omitExtraData<
@@ -157,574 +103,247 @@ export default function omitExtraData<
   formData?: T,
   fieldState?: FormFieldState<S>,
 ): T | undefined {
-  /** The path of the child at `key`, which only `fieldState` is asked about, so without one no path is built */
-  const childPath = (path: FieldPathList, key: string | number): FieldPathList => (fieldState ? [...path, key] : path);
-
-  /** Reads `key` off `obj` only when it is an own property, returning `undefined` for a missing or
-   * inherited key, so an `Object.prototype` member is never mistaken for form data.
-   *
-   * @param obj - The object to read from
-   * @param key - The property key to read
-   * @returns - The own value at `key`, or `undefined`
+  /** Keeps what the field of `fieldSchema` at `path` renders of `data`, which is dropped as a whole where nothing of
+   * it is described, or where it is an optional object holding only empty values. `shownAbove` names the options
+   * already shown at the path, so a `$ref` loop of options showing themselves ends
    */
-  function ownValue(obj: GenericObjectType, key: string): unknown {
-    return Object.hasOwn(obj, key) ? obj[key] : undefined;
+  /** What the object a rendered option's field is a copy of says of its keys: which it declares, and whether its
+   * `additionalProperties: false` closes it to the others
+   */
+  interface Above {
+    isDeclared: (key: string) => boolean;
+    closed: boolean;
   }
 
-  /** Type predicate that narrows `value` to `GenericObjectType` — true when `value` is a plain,
-   * non-array object (i.e. a JSON object). Used to distinguish JSON objects from arrays and primitives.
-   *
-   * @param value - The value to check
-   * @returns - True if `value` is a plain non-array object
-   */
-  function isObjectValue(value: unknown): value is GenericObjectType {
-    return isObject(value);
-  }
+  /** The names the field that kept each object requires of it */
+  const requiredOfKept = new WeakMap<object, readonly string[]>();
 
-  /** Copies schema-defined properties from `source` into `target`, applying `omit` recursively for
-   * each value. Handles `properties`, `patternProperties`, and `additionalProperties` — or the
-   * `unevaluatedProperties` that answers for the leftover keys where no `additionalProperties` does.
-   * Optional object-valued properties are pruned when every key in the filtered result is both
-   * optional (per the inner schema's `required`) and empty, as described above. This preserves
-   * optional objects whose required children have empty values, while still dropping objects whose
-   * schema-filtered content is entirely optional-and-empty. Required properties and scalar values
-   * are always written when defined. Always returns `target` — pruning of the object itself is
-   * the caller's responsibility.
-   *
-   * @param childSchema - The object schema describing which properties are allowed
-   * @param source - The source form data object to read values from
-   * @param target - The accumulator object to write filtered values into
-   * @param path - The path of the object
-   * @param [judge] - How the object's extra keys are judged, or undefined where another field takes them
-   * @returns - `target` after all schema-defined properties have been processed
-   */
-  function handleObject(
-    childSchema: S,
-    source: GenericObjectType,
-    target: GenericObjectType,
-    path: FieldPathList,
-    judge?: ExtraKeyJudge<S>,
-  ): GenericObjectType {
-    const { properties } = childSchema;
-    const extraKeys = judge?.schema;
-    const patternProperties = extraKeys?.patternProperties;
-    // Read with the precedence `getAdditionalPropertySchema()` reads the two keywords with, so a key the form renders
-    // a field for, and the add button seeds, through an `unevaluatedProperties` is one this keeps rather than prunes
-    // out from under it, and with neither of them named, as the context says an absent one reads
-    let additionalProperties: unknown;
-    if (extraKeys !== undefined) {
-      additionalProperties = absentKeywordAllows<S, F>(context, extraKeys)
-        ? true
-        : additionalPropertiesKeyword<S>(extraKeys);
-    }
-    const requiredSet = new Set(childSchema.required ?? []);
-
-    /** Recursively omits extra data from `value` via `omit`, then conditionally writes the result to
-     * `target[key]`. Optional object-valued properties are dropped when every key in the filtered
-     * result is both optional (within the inner schema's `required` list) and has an empty value, as
-     * described above. This per-key approach prevents required-but-empty child properties — kept by
-     * inner `setProperty` calls — from inadvertently causing the parent optional object to be dropped,
-     * while still pruning optional objects whose schema-filtered content is entirely empty. Vacuously
-     * true for `{}`, so empty results are always dropped. Scalar and array values are not pruned here.
-     *
-     * @param key - The property key to write on `target`
-     * @param schemaDef - The schema (or boolean shorthand) that governs the value at `key`
-     * @param value - The raw source value to filter
-     * @param [required=false] - When true the property is never pruned regardless of its filtered value
-     */
-    function setProperty(key: string, schemaDef: S | boolean, value: unknown, required = false) {
-      const v = omit(schemaDef, value, childPath(path, key), ownValue(target, key));
-      if (!required && isObject(v)) {
-        // Resolve $ref so we can inspect the effective required list for the inner schema.
-        let sd = isSchemaObject<S>(schemaDef) ? schemaDef : ({} as S);
-        if (sd.$ref !== undefined) {
-          sd = resolveOwnRef<S>(sd, rootSchema, context.customMergeAllOf);
-        }
-        // A key the `patternProperties` match is described by the `allOf` of every pattern matching it, which is where
-        // the names it requires live: read off the wrapper around them it requires nothing, and a required child
-        // holding an empty value would take the whole object down with it
-        const innerRequired = new Set((sd.allOf ? mergeAllOfOnce(sd, sd.allOf) : sd)?.required);
-        // Drop this optional object when every key in v is both optional in the inner schema
-        // and has an empty value. Vacuously true for {} so empty objects are always dropped.
-        const shouldDrop = Object.entries(v).every(([k, val]) => !innerRequired.has(k) && isValueEmpty(val));
-        if (shouldDrop) {
-          return;
-        }
-      }
-      if (v !== undefined) {
-        setOwn(target, key, v);
-      }
-    }
-
-    if (properties !== undefined) {
-      for (const [key, schemaDef] of Object.entries(properties)) {
-        setProperty(key, schemaDef as S | boolean, ownValue(source, key), requiredSet.has(key));
-      }
-    }
-
-    // Track keys not handled by properties/patterns so additionalProperties can pick them up.
-    let patternPropertiesRest: string[] | undefined;
-    if (judge !== undefined && extraKeys !== undefined && patternProperties !== undefined) {
-      patternPropertiesRest = [];
-      for (const [key, value] of Object.entries(source)) {
-        if (!judge.declared.has(key)) {
-          // The patterns are read through `getMatchingPatternProperties()` rather than compiled here, so the keys this
-          // keeps are the keys the rest of the form describes and seeds through a pattern: one compiled a second way
-          // matches a different set of keys, and a key kept by one rule and described by the other is either dropped
-          // from under a field that edited it or kept with nothing to edit it
-          if (Object.keys(getMatchingPatternProperties<S>(extraKeys, key)).length === 0) {
-            patternPropertiesRest.push(key);
-          } else {
-            // A key several patterns match is described by all of them together, which is the schema the form renders
-            // it with, so `getAdditionalPropertySchema()` answers for it here too: filtered by the first matching
-            // pattern alone, such a key loses whatever only another of them describes, out from under a field that
-            // edited it
-            setProperty(key, getAdditionalPropertySchema<S>(extraKeys, key), value, requiredSet.has(key));
-          }
-        }
-      }
-    }
-
-    // JSON Schema spec: absent additionalProperties defaults to true (allow all extra keys). Unless the context's
-    // `additionalPropertiesWhenAbsent` is 'allow', we treat it as false so omitExtraData never inadvertently passes
-    // through undescribed keys.
-    if (judge !== undefined && additionalProperties !== undefined && additionalProperties !== false) {
-      const addlSchema = additionalProperties as S | boolean;
-      if (patternPropertiesRest !== undefined) {
-        for (const key of patternPropertiesRest) {
-          // `patternPropertiesRest` comes from `Object.entries(source)`, so its keys are always own
-          setProperty(key, addlSchema, source[key], requiredSet.has(key));
-        }
-      } else {
-        for (const [key, value] of Object.entries(source)) {
-          if (!judge.declared.has(key)) {
-            setProperty(key, addlSchema, value, requiredSet.has(key));
-          }
-        }
-      }
-    }
-
-    return target;
-  }
-
-  /** Filters array elements from `source` into `target` according to `schema.items` and
-   * `schema.additionalItems`, or `schema.prefixItems` and the `schema.items` beside them. Only called
-   * when `items` or `prefixItems` is defined (guarded in `omit`). Uses index assignment (not push) so a
-   * pre-populated `target` from a prior branch is overwritten rather than appended to, preventing item
-   * duplication. For tuple schemas (`prefixItems`, or else `items`, is an array) elements up to
-   * `min(tuple.length, source.length)` are filtered by their per-index schema; elements beyond the
-   * tuple are covered by the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
-   * `items`, or the `unevaluatedItems` of a tuple declaring neither, when present, or the target is
-   * truncated when absent. A `false` position allows no item,
-   * so the target is truncated before it. For list schemas (`items` is a
-   * single schema) every source element is filtered and `target.length` is set to `source.length`.
-   *
-   * @param childSchema - The array schema describing `items`, `prefixItems` and `additionalItems`
-   * @param source - The source array to read elements from
-   * @param target - The accumulator array to write filtered elements into
-   * @param path - The path of the array
-   * @returns - `target` after all applicable source elements have been written
-   */
-  function handleArray(childSchema: S, source: unknown[], target: unknown[], path: FieldPathList): unknown[] {
-    const { items, prefixItems } = childSchema;
-    const tuple = Array.isArray(prefixItems) ? prefixItems : items;
-    const additionalItems = childSchema[getRestItemsKeyword<S>(childSchema)];
-    if (Array.isArray(tuple)) {
-      const openLength = getOpenPrefixLength<S>(childSchema);
-      const tupleLength = Math.min(openLength, source.length);
-      let i = 0;
-      for (; i < tupleLength; i += 1) {
-        // oxlint-disable-next-line no-param-reassign
-        target[i] = omit(tuple[i], source[i], childPath(path, i));
-      }
-      // Without additionalItems, or at a `false` position, truncate at the tuple boundary to drop any pre-existing items.
-      if (!additionalItems || openLength < tuple.length) {
-        // oxlint-disable-next-line no-param-reassign
-        target.length = tupleLength;
-        return target;
-      }
-      for (; i < source.length; i += 1) {
-        // oxlint-disable-next-line no-param-reassign
-        target[i] = omit(additionalItems, source[i], childPath(path, i));
-      }
-    } else {
-      for (let i = 0; i < source.length; i += 1) {
-        // oxlint-disable-next-line no-param-reassign
-        target[i] = omit(items, source[i], childPath(path, i));
-      }
-    }
-    // Truncate any pre-existing items beyond the source length.
-    // oxlint-disable-next-line no-param-reassign
-    target.length = source.length;
-    return target;
-  }
-
-  /** Applies the `if/then/else` conditional keywords from `schema` to `target`. When `schema.if` is
-   * absent the original `target` is returned unchanged. Otherwise the condition is evaluated — using
-   * `validator.isValid` for schema conditions or the boolean value directly — and the matching branch
-   * (`then` or `else`) is applied via `omit`. When the selected branch is absent, `target` is returned
-   * unchanged.
-   *
-   * @param childSchema - The schema potentially containing `if`, `then`, and `else` keywords
-   * @param source - The current form data value, passed to `validator.isValid` and the branch `omit`
-   * @param target - The already-filtered value to merge the branch result into
-   * @param path - The path of the value
-   * @returns - The result of applying the matched branch, or `target` when no branch applies
-   */
-  function handleConditions(childSchema: S, source: unknown, target: unknown, path: FieldPathList): unknown {
-    const { if: condition, then, else: otherwise } = childSchema;
-    if (condition === undefined) {
-      return target;
-    }
-    const branch = conditionHolds<S, F>(context, condition, source, rootSchema) ? then : otherwise;
-    return branch === undefined ? target : omit(branch, source, path, target, false);
-  }
-
-  /** Applies the `oneOf` option the field shows to `source`, the best-matching one without a `fieldState`, merging
-   * the result into `target`. When
-   * `oneOf` is not an array or the schema represents a select widget (enum-driven), `target` is
-   * returned unchanged. `additionalProperties: false` is relaxed on each option before scoring so that
-   * `getClosestMatchingOption` can validate freely, but the original option schema is used for the
-   * actual `omit` call.
-   *
-   * @param oneOf - The `oneOf` array from the schema, or `undefined`
-   * @param childSchema - The parent schema containing the `oneOf` keyword
-   * @param source - The current form data value used to score each option
-   * @param target - The already-filtered value to merge the winning option's result into
-   * @param path - The path of the value
-   * @param shown - Where the option applied is recorded
-   * @returns - The result of applying the best-matching option, or `target` when no matching applies
-   */
-  function handleOneOf(
-    oneOf: S['oneOf'],
-    childSchema: S,
-    source: unknown,
-    target: unknown,
-    path: FieldPathList,
-    shown: ShownOption<S>,
-  ): unknown {
-    // A select's value has no branch to omit extra data by
-    if (!Array.isArray(oneOf) || rendersOptionsAsSelect<S>(childSchema, oneOf)) {
-      return target;
-    }
-    let winning: unknown;
-    if (fieldState) {
-      const retrieved = renderedLists.has(oneOf) ? oneOf : undefined;
-      winning =
-        oneOf[fieldShownOption<S, F>(context, fieldState, path, childSchema, oneOf, rootSchema, source, retrieved)];
-    } else {
-      // `additionalProperties: false` is relaxed for matching only, so the data's extra keys don't rule out the option
-      // that is then applied with it, to omit them
-      const discriminator = getDiscriminatorFieldFromSchema<S>(childSchema);
-      winning = oneOf[closestOption<S, F>(context, rootSchema, source, oneOf, -1, true, discriminator)];
-    }
-    // An index naming no option, as -1 does for none shown, keeps nothing the options describe, as a `false` option does.
-    // The field renders the option retrieved for its data, its `allOf`, `if`/`then` and `dependencies` merged in, so
-    // that is the option applied, and whose extra-key keywords are read
-    const option = isSchemaObject<S>(winning)
-      ? withoutStubs<S>(retrieveSchema<unknown, S, F>(context, winning, rootSchema, source))
-      : schemaOfBoolean(Boolean(winning), rootSchema);
-    // The option takes the whole field, rendered with the keywords it inherits, such as the `items` of a type list
-    // naming `object` first, which the object's own omit leaves unapplied
-    if (!rendersOwnFieldBesideOption<S>(childSchema, option)) {
-      return omit(getRenderedOptionSchema<S>(childSchema, option), source, path, target, false);
-    }
-    // An object's field takes the extra keys of the object and its option, unless the option's own field takes them in
-    // its place, rendered with the object's extra-key keywords joined to its own
-    // oxlint-disable-next-line no-param-reassign
-    shown.option = option;
-    // oxlint-disable-next-line no-param-reassign
-    shown.takesExtraKeys = takesParentExtraKeys<S>(childSchema, option);
-    return shown.takesExtraKeys
-      ? omit(getRenderedOptionSchema<S>(childSchema, option), source, path, target, false)
-      : omit(option, source, path, target, false, false);
-  }
-
-  /** Applies `anyOf` branches from `schema` to `source`, merging results into `target`. When `anyOf`
-   * is absent or not an array, `target` is returned unchanged. For undefined or empty sources (so that
-   * defaults can flow through all branches) every branch is applied in sequence. For non-empty sources
-   * the best-matching branch is selected via `handleOneOf`.
-   *
-   * @param childSchema - The schema potentially containing an `anyOf` keyword
-   * @param source - The current form data value; empty or undefined triggers all-branch application
-   * @param target - The already-filtered value to merge branch results into
-   * @param path - The path of the value
-   * @param shown - Where the option applied is recorded, when one is picked
-   * @returns - The result after applying the relevant `anyOf` branch(es), or `target` when inapplicable
-   */
-  function handleAnyOf(
-    childSchema: S,
-    source: unknown,
-    target: unknown,
-    path: FieldPathList,
-    shown: ShownOption<S>,
-  ): unknown {
-    const { anyOf } = childSchema;
-    if (!Array.isArray(anyOf)) {
-      return target;
-    }
-    // For undefined or empty collections, apply every branch so defaults flow through.
-    if (
-      source === undefined ||
-      (Array.isArray(source) && source.length === 0) ||
-      (isObject(source) && Object.keys(source).length === 0)
-    ) {
-      let result = target;
-      for (const branch of anyOf as (S | boolean)[]) {
-        result = omit(branch, source, path, result, false);
-      }
-      return result;
-    }
-    return handleOneOf(anyOf, childSchema, source, target, path, shown);
-  }
-
-  /** Applies schema-based `dependencies` from `schema` to `source`, merging each active dependency's
-   * schema into `target` via `omit`. Property dependencies (plain string arrays) are skipped — only
-   * schema dependencies are processed. A dependency is considered active when its trigger key is
-   * present on `source`.
-   *
-   * @param childSchema - The schema potentially containing a `dependencies` keyword
-   * @param source - The current form data value; must be a plain object for dependencies to apply
-   * @param target - The already-filtered value to merge dependency results into
-   * @param path - The path of the value
-   * @returns - The result after applying all active schema dependencies, or `target` when inapplicable
-   */
-  function handleDependencies(childSchema: S, source: unknown, target: unknown, path: FieldPathList): unknown {
-    const { dependencies } = childSchema;
-    if (dependencies === undefined || !isObjectValue(source)) {
-      return target;
-    }
-    let result = target;
-    for (const [key, deps] of Object.entries(dependencies)) {
-      // Skip property dependencies (string arrays); only process schema dependencies.
-      if (Object.hasOwn(source, key) && !Array.isArray(deps)) {
-        result = omit(deps, source, path, result, false);
-      }
-    }
-    return result;
-  }
-
-  /** Each `allOf` schema merged once per call rather than once per data node. The `allOf` and its entries belong to
-   * the schema, so the merge yields the same result every time, while `omit()` recurses per array element and per
-   * object property: a 200-row array merged the same schema once a row. Keyed on the schema, so it is only valid for
-   * this call's `rootSchema`, which is why it lives here rather than at module scope
-   */
-  const mergedAllOfSchemas = new WeakMap<object, S | JSONSchema7Definition>();
-  const retrievedListSchemas = new WeakMap<object, S>();
-  const renderedLists = new WeakSet<readonly unknown[]>();
-
-  /** Resolves the reference of one `allOf` entry. Only its own `$ref` needs resolving: the merge would hoist it rather
-   * than follow it, where the ones below are resolved as `omit()` reaches them
-   *
-   * @param entry - The `allOf` entry to resolve, which a boolean shorthand leaves alone
-   * @returns - The entry with its own reference resolved
-   */
-  function resolveAllOfEntry(entry: JSONSchema7Definition): JSONSchema7Definition {
-    return isSchemaObject<S>(entry) ? resolveOwnRef<S>(entry, rootSchema, context.customMergeAllOf) : entry;
-  }
-
-  /** Returns `merged`, the `allOf` of `schemaDef` merged, with the `anyOf`/`oneOf` lists it conjoins as retrieval
-   * builds them, which leaves out options the shallow merge keeps, so the option the field shows is read among those
-   * it offers. `schemaDef` is retrieved with its conditions, so each list is the one the form renders. A list alone is
-   * merged as retrieval merges it, and lists of a schema none of whose entries holds a condition are remembered for
-   * the rest of this call, since nothing else in the data changes which options they offer. The others are recorded
-   * in `renderedLists`, so the field's option is read in them as they stand rather than in a retrieval that applies
-   * the conditions again
-   */
-  function withRetrievedLists(merged: S, schemaDef: S, allOf: NonNullable<S['allOf']>, source: unknown): S {
-    // The shallow merge flattens nested `allOf`s, so their lists are conjoined too
-    const flat = (entry: unknown): S[] =>
-      isObject(entry) ? [entry as S, ...(Array.isArray(entry.allOf) ? entry.allOf.flatMap(flat) : [])] : [];
-    const entries = [schemaDef, ...allOf.map(resolveAllOfEntry).flatMap(flat)];
-    const keywords = ([ANY_OF_KEY, ONE_OF_KEY] as const).filter(
-      (keyword) => entries.filter((entry) => Array.isArray(entry[keyword])).length > 1,
-    );
-    if (keywords.length === 0 || context.customMergeAllOf) {
-      return merged;
-    }
-    const remembered = retrievedListSchemas.get(schemaDef);
-    if (remembered) {
-      return remembered;
-    }
-    const retrieved = retrieveSchema<unknown, S, F>(context, schemaDef, rootSchema, source);
-    const rebuilt = { ...merged, ...Object.fromEntries(keywords.map((keyword) => [keyword, retrieved[keyword]])) };
-    // A nested entry's `$ref` isn't followed here, so the condition it may name keeps the lists from being remembered
-    const conditional = [IF_KEY, THEN_KEY, ELSE_KEY, DEPENDENCIES_KEY, REF_KEY];
-    if (!entries.some((entry) => conditional.some((key) => key in entry))) {
-      retrievedListSchemas.set(schemaDef, rebuilt);
-    } else {
-      // Only a list retrieved for this data is read as it stands; a remembered one holds options retrieved for the
-      // first data the call met
-      for (const list of keywords.map((keyword) => retrieved[keyword]).filter(Array.isArray)) {
-        renderedLists.add(list);
-      }
-    }
-    return rebuilt;
-  }
-
-  /** Returns the merge of a schema's `allOf`, made once per schema object and remembered for the rest of this call.
-   *
-   * Each entry's own reference is resolved before merging, as the merge plan follows an entry's `$ref` before it merges
-   * the entry into the parent. The shallow merge hoists an entry's `$ref` onto the merged
-   * schema rather than following it, so the referenced schema's properties would be taken for extra data, and a
-   * `customMergeAllOf` would be handed a `$ref` the form's own merge never sees.
-   *
-   * @param schemaDef - The schema carrying the `allOf`, which is what the merge is remembered under
-   * @param allOf - The `allOf` entries to merge into it
-   * @returns - The merged schema, or `undefined` for an `allOf` merged to `false`
-   */
-  function mergeAllOfOnce(schemaDef: S, allOf: NonNullable<S['allOf']>): S | undefined {
-    let merged = mergedAllOfSchemas.get(schemaDef);
-    if (merged === undefined) {
-      merged = mergeAllOf<S, F>(context, { ...schemaDef, allOf: allOf.map(resolveAllOfEntry) });
-      mergedAllOfSchemas.set(schemaDef, merged);
-    }
-    return isSchemaObject<S>(merged) ? merged : undefined;
-  }
-
-  /** Core recursive filter. Resolves `$ref`s, merges `allOf`, then delegates to the type-specific
-   * handlers (`handleObject`, `handleArray`) and keyword handlers (`handleAnyOf`, `handleOneOf`,
-   * `handleConditions`, `handleDependencies`). Returns `undefined` when `source` is undefined or
-   * `schemaDef` is `false`; when `schemaDef` is `true` or empty returns `target ?? source` (when
-   * `useSourceAsFallback` is true) or `target` (when false) to avoid aliasing `source` as the
-   * accumulator across multiple compositional branches.
-   *
-   * @param schemaDef - The schema (or boolean shorthand) to filter `source` against
-   * @param source - The raw form data value to filter
-   * @param path - The path of the value
-   * @param [target] - An optional accumulator carrying results from prior oneOf/anyOf processing
-   * @param [useSourceAsFallback=true] - When false a permissive schema (`true`/`{}`) returns `target`
-   *   rather than `source`, preventing compositional branches from aliasing the accumulator to `source`
-   * @param [judgesExtraKeys=true] - False for an option whose object's field judges its extra keys, which keeps only
-   *   the properties it declares
-   * @returns - The filtered value, or `undefined` when the schema rejects the value
-   */
   function omit(
-    schemaDef: unknown,
-    source: unknown,
+    fieldSchema: unknown,
+    data: unknown,
     path: FieldPathList,
-    target?: unknown,
-    useSourceAsFallback = true,
-    judgesExtraKeys = true,
+    required: boolean,
+    shownAbove: readonly unknown[] = [],
   ): unknown {
-    if (source === undefined || schemaDef === false) {
+    const kept = keep(fieldSchema, data, path, shownAbove);
+    if (required || !isObject(kept)) {
+      return kept;
+    }
+    const requiredKeys = new Set(requiredOfKept.get(kept));
+    return Object.entries(kept).every(([key, value]) => !requiredKeys.has(key) && isValueEmpty(value))
+      ? undefined
+      : kept;
+  }
+
+  /** `fieldSchema` expanded where the form collapses it as a recursive field: the data it holds is still the field's,
+   * and the data is finite, so the walk always expands it
+   */
+  function expanded(fieldSchema: S): S {
+    return hasSchemaMarker(fieldSchema, RJSF_REF_CYCLE_KEY) ? expandRefCycle<S>(fieldSchema, rootSchema) : fieldSchema;
+  }
+
+  /** Whether `fieldSchema` is a `$ref` naming a `false` definition, which the form retrieves as `{}` but no value meets */
+  function namesFalse(fieldSchema: S): boolean {
+    const { graph, node } = nodeOfSchema<S>(fieldSchema, rootSchema);
+    const { ref } = graph.node(node) as { ref?: number };
+    const target = ref === undefined ? undefined : graph.node(ref);
+    return target?.kind === 'boolean' && !target.value;
+  }
+
+  /** Keeps what the field of `fieldSchema` renders of `data` */
+  function keep(
+    fieldSchema: unknown,
+    data: unknown,
+    path: FieldPathList,
+    shownAbove: readonly unknown[],
+    above?: Above,
+  ): unknown {
+    if (data === undefined || fieldSchema === false) {
       return undefined;
     }
-    if (!isSchemaObject<S>(schemaDef) || Object.keys(schemaDef).length === 0) {
-      return target ?? (useSourceAsFallback ? source : undefined);
+    if (!isSchemaObject<S>(fieldSchema)) {
+      return data;
     }
-    // The `not` of the empty schema, which a `false` definition reads as behind a `$ref`, holds no value either
-    const { not } = schemaDef;
+    if (namesFalse(fieldSchema)) {
+      return undefined;
+    }
+    // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
+    // takes that data whole
+    if (hasSchemaMarker(fieldSchema, GUESSED_TYPE_FLAG)) {
+      return data;
+    }
+    const field = expanded(fieldSchema);
+    const retrieved = retrieveSchema<unknown, S, F>(context, field, rootSchema, data);
+    const { not } = retrieved;
     if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
       return undefined;
     }
-
-    let localSchema = schemaDef;
-    const { $ref: ref, allOf } = localSchema;
-
-    if (ref !== undefined) {
-      return omit(
-        resolveOwnRef<S>(localSchema, rootSchema, context.customMergeAllOf),
-        source,
-        path,
-        target,
-        useSourceAsFallback,
-        judgesExtraKeys,
-      );
+    // The options of a select are its constants, which leave no branch to keep data by: an `enum` beside a list makes
+    // it one, and a list of constants leaves a `oneOf` beside it to be read
+    let written: readonly unknown[] | undefined = getXxxOfOptions<S>(retrieved)?.options;
+    if (written && rendersOptionsAsSelect<S>(retrieved, written)) {
+      const { oneOf } = retrieved;
+      written =
+        Array.isArray(oneOf) && oneOf !== written && !rendersOptionsAsSelect<S>(retrieved, oneOf) ? oneOf : undefined;
     }
-    if (allOf) {
-      const merged = mergeAllOfOnce(localSchema, allOf);
-      // An `allOf` holding a `false` merges to that `false`, the one boolean a merge yields — a `true` entry merges to
-      // `{}` — and no value satisfies it. The keyword handlers below read nothing off a boolean, so the value would
-      // otherwise reach the fallback that returns `source`, keeping even the keys the entries beside the `false`
-      // describe nothing about
-      if (merged === undefined) {
-        return undefined;
-      }
-      localSchema = withRetrievedLists(merged, schemaDef, allOf, source);
-      // Schemas whose allOf entries contain if/then/else keywords may not fully merge: the merger
-      // can only hoist one if/then/else triple to the parent level, so additional entries stay in
-      // allOf. Process any that remain so their conditional properties are not silently dropped.
-      // See: https://github.com/rjsf-team/react-jsonschema-form/issues/5142
-      const remainingAllOf = localSchema.allOf;
-      if (remainingAllOf) {
-        for (let i = 0; i < remainingAllOf.length; i++) {
-          // oxlint-disable-next-line no-param-reassign
-          target = omit(remainingAllOf[i], source, path, target, false);
-        }
-      }
-    }
-
-    // The options of a select are read as the constants they name, as the form renders them, `$ref`s included
-    localSchema = resolveConstantOptions<S>(localSchema, rootSchema);
-    // An `anyOf` is the list the field reads over a `oneOf` beside it (see `getXxxOfKey()`), so its option, applied
-    // second, is the one recorded
-    const shown: ShownOption<S> = {};
-    let filtered = handleAnyOf(
-      localSchema,
-      source,
-      handleOneOf(localSchema.oneOf, localSchema, source, target, path, shown),
-      path,
-      shown,
-    );
-    // The one field taking the object's extra keys judges them once, by the keywords of the object and the option it
-    // shows joined, as `retrieveSchema()` stubs them, rather than each keeping the keys its own keywords allow
-    const judge = judgesExtraKeys && !shown.takesExtraKeys ? extraKeyJudgeOf<S>(localSchema, shown.option) : undefined;
-
     // A select holds one of its constants as a whole, so an `object` or `array` one has no contents to prune, nor has a
-    // container `const`, which takes no extra key (see `absentKeywordAllows()`) yet needs every key it names to hold. A
-    // value of another type a `type` list allows is kept as it is, rather than pruned or dropped as the type the list
-    // resolves to
-    const schemaType =
-      isWholeValueSelect<S>(localSchema) || isContainerValue(localSchema.const)
-        ? undefined
-        : getSchemaType<S>(localSchema);
-    const type =
-      Array.isArray(localSchema.type) && getSchemaTypeForValue<S>(localSchema, source) !== schemaType
-        ? undefined
-        : schemaType;
-    if (type === 'object') {
-      if (!isObjectValue(source)) {
+    // container `const`
+    if (!written && (isWholeValueSelect<S>(retrieved) || isContainerValue(retrieved.const))) {
+      return data;
+    }
+    let option: S | undefined;
+    let optionIndex = -1;
+    if (written) {
+      const retrieveOption = (each: unknown) =>
+        retrieveSchema<unknown, S, F>(
+          context,
+          isSchemaObject<S>(each) ? each : schemaFrom(rootSchema, {}),
+          rootSchema,
+          data,
+        );
+      const discriminator = getDiscriminatorFieldFromSchema<S>(retrieved);
+      // The form state is asked about the options as the field retrieves them; without one, an option is picked as a
+      // field with no selection picks it, which retrieves only the option it shows
+      const index = fieldState
+        ? fieldState.selectedOption(fieldPathFromList(path), written.map(retrieveOption), data, discriminator)
+        : closestOption<S, F>(context, rootSchema, data, written, -1, discriminator);
+      // An index naming no option, as -1 does for none shown, keeps nothing the options describe; a `false` option
+      // declares nothing to judge the data by, so it keeps the data as it is
+      if (index < 0 || index >= written.length) {
         return undefined;
       }
-      filtered = handleObject(localSchema, source, isObjectValue(filtered) ? filtered : {}, path, judge);
-    } else if (type === 'array') {
-      if (!Array.isArray(source)) {
-        return undefined;
+      if (written[index] === false) {
+        return data;
       }
-      if (localSchema.items !== undefined || Array.isArray(localSchema.prefixItems)) {
-        filtered = handleArray(localSchema, source, Array.isArray(filtered) ? filtered : [], path);
-      }
-    }
-
-    // Post-prune after conditions (oneOf/anyOf/if-then) but BEFORE dependencies: keys added by
-    // dependency sub-schemas are legitimate extensions of the allowed property set and must not be
-    // pruned. Keys added only by winning conditional branches are still removed here so the result
-    // honours additionalProperties:false.
-    // Where the shown option's field took the object's extra keys, the keys it kept stand, and only those the object's
-    // own conditions add are pruned, by the object's keywords
-    const judgedByOption =
-      judgesExtraKeys && shown.takesExtraKeys && localSchema.additionalProperties === false && isObjectValue(filtered)
-        ? new Set(Object.keys(filtered))
-        : undefined;
-    const afterConditions = handleConditions(localSchema, source, filtered, path);
-    const pruning = judge ?? (judgedByOption ? extraKeyJudgeOf<S>(localSchema) : undefined);
-    if (pruning?.schema.additionalProperties === false && isObjectValue(afterConditions)) {
-      for (const key of Object.keys(afterConditions)) {
-        if (
-          !judgedByOption?.has(key) &&
-          !pruning.declared.has(key) &&
-          Object.keys(getMatchingPatternProperties<S>(pruning.schema, key)).length === 0
-        ) {
-          delete afterConditions[key];
-        }
+      option = retrieveOption(written[index]);
+      optionIndex = index;
+      if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
+        const place = getValidationTarget<S>(option, rootSchema).$ref;
+        return place !== undefined && shownAbove.includes(place)
+          ? data
+          : keep(getRenderedOptionSchema<S>(retrieved, option), data, path, [...shownAbove, place], {
+              isDeclared: declaredKeys(field, option, isObject(data) ? data : {}, above?.isDeclared),
+              closed: above?.closed === true || retrieved.additionalProperties === false,
+            });
       }
     }
-
-    const result = handleDependencies(localSchema, source, afterConditions, path);
-
-    return result ?? (useSourceAsFallback ? source : undefined);
+    const type = Array.isArray(retrieved.type)
+      ? getSchemaTypeForValue<S>(retrieved, data)
+      : getSchemaType<S>(retrieved);
+    if (type !== getSchemaType<S>(retrieved)) {
+      return data;
+    }
+    if (type === 'array') {
+      return Array.isArray(data) ? omitItems(retrieved, data, path) : undefined;
+    }
+    if (type !== 'object') {
+      return data;
+    }
+    if (!isObject(data)) {
+      return undefined;
+    }
+    // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
+    // option's field, each keeping the keys it renders
+    const own = option
+      ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex)
+      : retrieved;
+    const isDeclared = declaredKeys(field, option, data, above?.isDeclared);
+    const closed = above?.closed === true || retrieved.additionalProperties === false;
+    let ownKept: unknown = omitProperties(own, option, data, path, isDeclared, closed);
+    // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own
+    for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
+      ownKept = keptByEither(ownKept, keep(entry, data, path, shownAbove, { isDeclared, closed }));
+    }
+    // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
+    // are the object's and the option's
+    const kept = option
+      ? keptByEither(
+          ownKept,
+          keep(getRenderedOptionSchema<S>(retrieved, option), data, path, shownAbove, {
+            isDeclared: (key) => isDeclared(key) || declaredKeys(option, undefined, data)(key),
+            closed,
+          }),
+        )
+      : ownKept;
+    if (isObject(kept)) {
+      requiredOfKept.set(kept, [...(own.required ?? []), ...(option?.required ?? [])]);
+    }
+    return kept;
   }
 
-  return dataOf<T>(omit(schema, formData, []));
+  /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
+   * `$ref` names or its `allOf` entries, or a `dependencies` entry the data triggers, the option, or a field above,
+   * and not a `then` or `else` branch, as an `additionalProperties: false` beside them reads it (#5194)
+   */
+  function declaredKeys(
+    field: S,
+    option: S | undefined,
+    data: GenericObjectType,
+    declaredAbove?: (key: string) => boolean,
+  ): (key: string) => boolean {
+    if (declaredAbove) {
+      return declaredAbove;
+    }
+    const { graph, node } = nodeOfSchema<S>(field, rootSchema);
+    return (key) =>
+      declaresUnconditionally<S>(graph, node, key) ||
+      scopeOf<S>(graph, node, 'unconditional').some(({ id }) =>
+        graph
+          .subschemas(id, DEPENDENCIES_KEY)
+          .some(([trigger, entry]) => Object.hasOwn(data, trigger) && declaresUnconditionally<S>(graph, entry, key)),
+      ) ||
+      Object.hasOwn(option?.properties ?? {}, key);
+  }
+
+  /** Keeps the keys of `data` the object field of `own` renders a field for and its extra-key keywords take, each as
+   * its field keeps it. Those keywords are the object's joined with those of the `option` shown beside it, as
+   * `retrieveSchema()` stubs the extra keys. Where they hold `additionalProperties: false`, a key is kept only where
+   * `isDeclared` says the object declares it or a pattern takes it
+   */
+  function omitProperties(
+    own: S,
+    option: S | undefined,
+    data: GenericObjectType,
+    path: FieldPathList,
+    isDeclared: (key: string) => boolean,
+    closed: boolean,
+  ): GenericObjectType {
+    const keywords = option ? joinOptionExtraKeys<S>(own, option) : own;
+    const extra = absentKeywordAllows<S, F>(context, keywords) ? true : additionalPropertiesKeyword<S>(keywords);
+    const byPattern = (key: string) => Object.keys(getMatchingPatternProperties<S>(keywords, key)).length > 0;
+    const patternForbids = (key: string) =>
+      Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
+    const takes = (key: string, property: unknown) =>
+      hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
+        ? byPattern(key) || (extra !== undefined && extra !== false)
+        : (extra !== false && !closed) || isDeclared(key) || byPattern(key);
+    const required = new Set(own.required ?? []);
+    const kept: GenericObjectType = {};
+    for (const [key, property] of Object.entries(own.properties ?? {})) {
+      if (Object.hasOwn(data, key) && !patternForbids(key) && takes(key, property)) {
+        const value = omit(property, data[key], [...path, key], required.has(key));
+        if (value !== undefined) {
+          setOwn(kept, key, value);
+        }
+      }
+    }
+    return kept;
+  }
+
+  /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe, up to a `false`
+   * one, and those after them that its rest-items keyword describes; a list keeps every item, as its `items` keeps it
+   */
+  function omitItems(arraySchema: S, data: unknown[], path: FieldPathList): unknown[] {
+    const { items, prefixItems } = arraySchema;
+    const tuple = Array.isArray(prefixItems) ? prefixItems : items;
+    if (!Array.isArray(tuple)) {
+      return items === undefined ? data : data.map((item, i) => omit(items, item, [...path, i], true));
+    }
+    const rest = arraySchema[getRestItemsKeyword<S>(arraySchema)];
+    const openLength = getOpenPrefixLength<S>(arraySchema);
+    const length = !rest || openLength < tuple.length ? Math.min(openLength, data.length) : data.length;
+    return data.slice(0, length).map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, [...path, i], true));
+  }
+
+  return dataOf<T>(omit(schema, formData, [], true));
 }
