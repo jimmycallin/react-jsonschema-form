@@ -14,6 +14,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` throwing `Could not find a definition` for a `$ref` to an `$anchor` where the root schema declares no `$schema` ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Fix a `Form` passed `formData` reading clean once you change another field yourself, such as a city filled in after a lookup: a value you pass doesn't make the form dirty, and the user's own edits stay dirty ([#6007](https://github.com/rjsf-team/react-jsonschema-form/pull/6007), [#6006](https://github.com/rjsf-team/react-jsonschema-form/issues/6006))
 - Fix `LayoutGridField` rendering none of the cells of a discriminated `oneOf`/`anyOf` option that pins no discriminator value while the data holds none, or a value no option pins that the option takes, so picking that option in the selector did nothing ([#6032](https://github.com/rjsf-team/react-jsonschema-form/pull/6032), [#6003](https://github.com/rjsf-team/react-jsonschema-form/issues/6003))
+- **BREAKING CHANGE:** Change `Form` to re-derive its data when `defaultFormStateBehavior` holds a function that is a new one on each render, such as an inline `computeSkipPopulate`: keep the function stable to keep the form's data. See the upgrade guide (owed)
 
 ## @rjsf/utils
 
@@ -22,6 +23,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `createFieldTitleLookup()` finding no title for a field under a `$ref` to an `$anchor` where the root schema declares no `$schema`, so `applyValidatorErrorTitles()` left its key in the error's message ([#6011](https://github.com/rjsf-team/react-jsonschema-form/pull/6011))
 - Add `getOptionSelectorValue()`, the value an `anyOf`/`oneOf` option's selector pins it to: its `default`, else its `const`, else the only entry of its `enum` ([#6032](https://github.com/rjsf-team/react-jsonschema-form/pull/6032), [#6003](https://github.com/rjsf-team/react-jsonschema-form/issues/6003))
 - Fix a validator from `createPrecompiledValidator()` throwing `No precompiled validator function was found` when the form scores an `anyOf`/`oneOf` option merged from two lists, such as a field's own and an `allOf` entry's or a `then`'s, or from a list both options of such a pair hold ([#6018](https://github.com/rjsf-team/react-jsonschema-form/pull/6018), [#5979](https://github.com/rjsf-team/react-jsonschema-form/issues/5979))
+- **BREAKING CHANGE:** Change `deepEquals()`, `deepEqualsUndefinedAsMissing()` and `getChangedFields()` to compare functions by reference and to see a value that holds itself as equal only to itself; `@rjsf/utils` no longer depends on `fast-equals`. See the upgrade guide (owed)
 
 ## @rjsf/validator-ajv8
 

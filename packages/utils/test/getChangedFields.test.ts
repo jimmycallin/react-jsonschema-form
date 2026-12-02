@@ -55,11 +55,13 @@ describe('getChangedFields()', () => {
   });
   it('Deep equal', () => {
     expect(getChangedFields(complexObject, complexObject)).toEqual([]);
-    expect(getChangedFields(complexObject, makeComplexObject())).toEqual([]);
+    // A function compares by reference, so the copy's own `e` is a change
+    expect(getChangedFields(complexObject, makeComplexObject())).toEqual(['e']);
   });
   it('Change one field', () => {
-    expect(getChangedFields(complexObject, { ...makeComplexObject(), a: 2 })).toEqual(['a']);
-    expect(getChangedFields({ ...makeComplexObject(), a: 2 }, complexObject)).toEqual(['a']);
+    expect(getChangedFields(complexObject, { ...complexObject, a: 2 })).toEqual(['a']);
+    expect(getChangedFields({ ...complexObject, a: 2 }, complexObject)).toEqual(['a']);
+    expect(getChangedFields(complexObject, { ...makeComplexObject(), a: 2 })).toEqual(['a', 'e']);
   });
   it('Change some fields', () => {
     expect(
@@ -72,7 +74,7 @@ describe('getChangedFields()', () => {
           /* empty */
         },
       }),
-    ).toEqual(['a', 'b', 'c', 'd']);
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(
       getChangedFields(
         {
@@ -86,7 +88,7 @@ describe('getChangedFields()', () => {
         },
         complexObject,
       ),
-    ).toEqual(['a', 'b', 'c', 'd']);
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
   it('Delete one field', () => {
     expect(
@@ -249,11 +251,14 @@ describe('getChangedFields()', () => {
         data.self = data;
         return { data };
       };
-      expect(getChangedFields(makeCircular(1), makeCircular(1), true)).toEqual([]);
+      const circular = makeCircular(1);
+      expect(getChangedFields(circular, { data: circular.data }, true)).toEqual([]);
+      // A value that holds itself equals only itself
+      expect(getChangedFields(makeCircular(1), makeCircular(1))).toEqual(['data']);
       expect(getChangedFields(makeCircular(1), makeCircular(2))).toEqual(['data']);
     });
     it('leaves the shallow result alone', () => {
-      expect(getChangedFields(complexObject, { ...makeComplexObject(), a: 2 }, true)).toEqual(['a']);
+      expect(getChangedFields(complexObject, { ...complexObject, a: 2 }, true)).toEqual(['a']);
       expect(getChangedFields(undefined, complexObject, true)).toEqual(complexObjectKeys);
     });
   });

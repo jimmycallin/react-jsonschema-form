@@ -1329,8 +1329,9 @@ describe('Form: the prop changes the form re-derives its data for', () => {
     expect(node.querySelector<HTMLSelectElement>('#root__oneof_select')).toHaveValue('1');
   });
   it('should not re-derive it for a defaultFormStateBehavior rebuilt with the same settings', async () => {
-    // The settings hold a function written inline, which only `deepEquals()` sees as unchanged
-    const settings = (): DefaultFormStateBehavior => ({ arrayMinItems: { computeSkipPopulate: () => false } });
+    // A function compares by reference, so settings rebuilt each render keep the same function to count as unchanged
+    const computeSkipPopulate = () => false;
+    const settings = (): DefaultFormStateBehavior => ({ arrayMinItems: { computeSkipPopulate } });
     const { node, rerender } = createFormComponent({ schema: nullOptionSchema, defaultFormStateBehavior: settings() });
 
     await switchToNullOption(node);

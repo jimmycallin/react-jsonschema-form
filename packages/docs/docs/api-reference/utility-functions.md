@@ -409,7 +409,7 @@ Returns the translated name of a date or time part: `year`, `month`, `day`, `hou
 
 ### deepEquals()
 
-Implements a deep equals that treats all functions as equivalent and tracks circular references, so self-referential inputs do not recurse infinitely.
+Whether `a` and `b` are deeply equal. Plain objects, arrays, `Date`s and React elements compare by value; functions and any other object compare by reference, and a value that holds itself equals only itself.
 
 #### Parameters
 

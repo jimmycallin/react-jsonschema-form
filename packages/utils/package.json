@@ -30,8 +30,7 @@
   },
   "dependencies": {
     "@types/json-schema": "^7.0.15",
-    "@x0k/json-schema-merge": "^1.3.0",
-    "fast-equals": "^6.4.2"
+    "@x0k/json-schema-merge": "^1.3.0"
   },
   "devDependencies": {
     "deep-freeze-es6": "^5.0.0"

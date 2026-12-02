@@ -1,24 +1,45 @@
-import { createCustomEqual } from 'fast-equals';
-import type { ComparatorConfig } from 'fast-equals';
+import isPlainObject from './isPlainObject.ts';
+import replaceEqualDeep from './replaceEqualDeep.ts';
 
-const comparators: Partial<ComparatorConfig<undefined>> = {
-  areFunctionsEqual(_a, b) {
-    return typeof b === 'function';
-  },
-};
-
-/** Implements a deep equals using `fast-equals.createCustomEqual`. Functions
- * are always considered equal, and circular references are tracked to avoid
- * infinite recursion on self-referential inputs.
+/** Whether `a` and `b` are deeply equal: `replaceEqualDeep()` hands `a` back exactly when nothing in `b` differs from
+ * it, so equality is one structural-sharing walk compared by reference. Plain objects, arrays, `Date`s and React
+ * elements compare by value; functions and any other object compare by reference, and a value that contains itself
+ * equals only itself.
  *
  * @param a - The first element to compare
  * @param b - The second element to compare
  * @returns - True if the `a` and `b` are deeply equal, false otherwise
  */
-const deepEquals = createCustomEqual({
-  circular: true,
-  createCustomConfig: () => comparators,
-});
+export default function deepEquals(a: unknown, b: unknown): boolean {
+  return Object.is(replaceEqualDeep(a, b), a);
+}
+
+/** `value` without the plain-object keys holding `undefined`, at any depth; `value` itself when it has none. A value
+ * met again inside itself (`within`) is kept as it is, since `deepEquals()` sees such a value as equal only to itself.
+ */
+function withoutUndefined(value: unknown, within: unknown[] = []): unknown {
+  if (within.includes(value) || (!Array.isArray(value) && !isPlainObject(value))) {
+    return value;
+  }
+  const inner = [...within, value];
+  if (Array.isArray(value)) {
+    const items = value.map((item) => withoutUndefined(item, inner));
+    return items.every((item, index) => Object.is(item, value[index])) ? value : items;
+  }
+  let copy: Record<string, unknown> | undefined;
+  for (const [key, member] of Object.entries(value)) {
+    const kept = withoutUndefined(member, inner);
+    if (kept === undefined || !Object.is(kept, member)) {
+      copy ??= { ...value };
+      if (kept === undefined) {
+        delete copy[key];
+      } else {
+        copy[key] = kept;
+      }
+    }
+  }
+  return copy ?? value;
+}
 
 /** `deepEquals()` for which a key that is missing reads as one holding `undefined`, whichever object lacks it and at
  * any depth
@@ -27,25 +48,6 @@ const deepEquals = createCustomEqual({
  * @param b - The second element to compare
  * @returns - True if the `a` and `b` are deeply equal, false otherwise
  */
-export const deepEqualsUndefinedAsMissing = createCustomEqual({
-  circular: true,
-  createCustomConfig: () => ({
-    ...comparators,
-    areObjectsEqual(a: object, b: object, state) {
-      for (const key of Object.keys(a)) {
-        const other: unknown = Object.hasOwn(b, key) ? Reflect.get(b, key) : undefined;
-        if (!state.equals(Reflect.get(a, key), other, key, key, a, b, state)) {
-          return false;
-        }
-      }
-      for (const key of Object.keys(b)) {
-        if (Reflect.get(b, key) !== undefined && !Object.hasOwn(a, key)) {
-          return false;
-        }
-      }
-      return true;
-    },
-  }),
-});
-
-export default deepEquals;
+export function deepEqualsUndefinedAsMissing(a: unknown, b: unknown): boolean {
+  return deepEquals(withoutUndefined(a), withoutUndefined(b));
+}

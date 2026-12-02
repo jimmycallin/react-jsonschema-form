@@ -1,49 +1,27 @@
-import { deepEquals } from '../src/index.ts';
+import { deepEquals, deepEqualsUndefinedAsMissing } from '../src/index.ts';
 
 describe('deepEquals()', () => {
-  it('should assume functions are always equivalent', () => {
+  it('compares functions by reference', () => {
+    const fn = () => {
+      /* empty */
+    };
+    expect(deepEquals(fn, fn)).toBe(true);
+    expect(deepEquals({ foo: { bar: fn } }, { foo: { bar: fn } })).toBe(true);
+    expect(
+      deepEquals(fn, () => {
+        /* empty */
+      }),
+    ).toBe(false);
     expect(
       deepEquals(
-        () => {
-          /* empty */
-        },
-        () => {
-          /* empty */
-        },
-      ),
-    ).toBe(true);
-    expect(
-      deepEquals(
+        { foo: fn },
         {
           foo() {
             /* empty */
           },
         },
-        {
-          foo() {
-            /* empty */
-          },
-        },
       ),
-    ).toBe(true);
-    expect(
-      deepEquals(
-        {
-          foo: {
-            bar() {
-              /* empty */
-            },
-          },
-        },
-        {
-          foo: {
-            bar() {
-              /* empty */
-            },
-          },
-        },
-      ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('does not stack-overflow on self-referential objects', () => {
@@ -52,7 +30,9 @@ describe('deepEquals()', () => {
     const b: Record<string, unknown> = { foo: 1 };
     b.self = b;
     expect(() => deepEquals(a, b)).not.toThrow();
-    expect(deepEquals(a, b)).toBe(true);
+    // A value that holds itself equals only itself
+    expect(deepEquals(a, b)).toBe(false);
+    expect(deepEquals(a, a)).toBe(true);
   });
 
   it('detects differences in self-referential objects', () => {
@@ -75,7 +55,8 @@ describe('deepEquals()', () => {
     b2.partner = b1;
 
     expect(() => deepEquals(a1, b1)).not.toThrow();
-    expect(deepEquals(a1, b1)).toBe(true);
+    expect(deepEquals(a1, b1)).toBe(false);
+    expect(deepEquals(a1, a1)).toBe(true);
   });
 
   it('does not stack-overflow on cyclic arrays', () => {
@@ -84,6 +65,15 @@ describe('deepEquals()', () => {
     const b: unknown[] = [1];
     b.push(b);
     expect(() => deepEquals(a, b)).not.toThrow();
-    expect(deepEquals(a, b)).toBe(true);
+    expect(deepEquals(a, b)).toBe(false);
+    expect(deepEquals(a, a)).toBe(true);
+  });
+});
+
+describe('deepEqualsUndefinedAsMissing()', () => {
+  it('reads a key holding undefined as missing at any depth', () => {
+    expect(deepEqualsUndefinedAsMissing({ a: { b: undefined, c: 1 } }, { a: { c: 1 } })).toBe(true);
+    expect(deepEqualsUndefinedAsMissing([{ b: undefined }], [{}])).toBe(true);
+    expect(deepEqualsUndefinedAsMissing({ a: { b: undefined, c: 1 } }, { a: { c: 2 } })).toBe(false);
   });
 });
