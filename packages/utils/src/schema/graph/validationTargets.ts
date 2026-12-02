@@ -500,23 +500,9 @@ export function declaredPropertyTarget<S extends StrictRJSFSchema = RJSFSchema>(
  */
 const declaredPropertyTargets = new KeyedMemo<object | null>();
 
-/** Returns the schema a dependency's `oneOf` option reached at `place` is matched on: an object whose `key` holds what
- * the option says the property holds, or undefined where the option declares no property `key`
- */
-function dependencyConditionAt<S extends StrictRJSFSchema>(
-  graph: SchemaGraph<S>,
-  option: NodeId,
-  place: Place,
-  key: string,
-): S | undefined {
-  const property = declaredPropertyTargetAt(graph, option, place, key);
-  return property === undefined
-    ? undefined
-    : schemaFrom(graph.rawRoot, { type: 'object', properties: { [key]: property } });
-}
-
-/** Returns the schema a dependency's `oneOf` option is matched on, see `dependencyConditionAt()`, the option named
- * where the root holds it as an option of a dependency named `key`
+/** Returns the schema a dependency's `oneOf` option is matched on: its declaration of the property `key`, see
+ * `declaredPropertyTargetAt()`, which the value the data holds for `key` is checked against, see
+ * `CheckedCondition.property`, the option named where the root holds it as an option of a dependency named `key`
  *
  * @param graph - The graph of the root
  * @param option - The node of the option
@@ -530,7 +516,7 @@ export function dependencyCondition<S extends StrictRJSFSchema = RJSFSchema>(
 ): S | undefined {
   const condition = dependencyConditions.get([graph, option, key], () => {
     const place = placeAs(graph, `${DEPENDENCIES_KEY}/${key}`, option) ?? optionPlace(graph, option);
-    return dependencyConditionAt(graph, option, place, key) ?? null;
+    return declaredPropertyTargetAt(graph, option, place, key) ?? null;
   });
   return isSchemaObject<S>(condition) ? condition : undefined;
 }
@@ -2051,7 +2037,7 @@ function reachedTargets<S extends StrictRJSFSchema>(
     return [targetAt(graph, id, place)];
   }
   if (key !== undefined) {
-    const condition = dependencyConditionAt(graph, id, place, key);
+    const condition = declaredPropertyTargetAt(graph, id, place, key);
     return condition === undefined ? [] : [condition];
   }
   const targets = [
