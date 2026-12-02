@@ -4,8 +4,6 @@ import {
   getMatchingPatternProperties,
 } from '../additionalPropertiesUtils.ts';
 import { ADDITIONAL_PROPERTY_FLAG, DEPENDENCIES_KEY, GUESSED_TYPE_FLAG, RJSF_REF_CYCLE_KEY } from '../constants.ts';
-import { fieldPathFromList } from '../fieldPath.ts';
-import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -25,8 +23,7 @@ import type {
   SchemaContext,
   StrictRJSFSchema,
 } from '../types.ts';
-import { rendersOptionsAsSelect } from './fieldShownOption.ts';
-import { closestOption } from './getClosestMatchingOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect } from './fieldShownOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
@@ -194,28 +191,22 @@ export default function omitExtraData<
     let option: S | undefined;
     let optionIndex = -1;
     if (written) {
-      const retrieveOption = (each: unknown) =>
-        retrieveSchema<unknown, S, F>(
-          context,
-          isSchemaObject<S>(each) ? each : schemaFrom(rootSchema, {}),
-          rootSchema,
-          data,
-        );
-      const discriminator = getDiscriminatorFieldFromSchema<S>(retrieved);
-      // The form state is asked about the options as the field retrieves them; without one, an option is picked as a
-      // field with no selection picks it, which retrieves only the option it shows
-      const index = fieldState
-        ? fieldState.selectedOption(fieldPathFromList(path), written.map(retrieveOption), data, discriminator)
-        : closestOption<S, F>(context, rootSchema, data, written, -1, discriminator);
+      const index = fieldShownOption<S, F>(context, fieldState, path, retrieved, written, rootSchema, data, written);
       // An index naming no option, as -1 does for none shown, keeps nothing the options describe; a `false` option
       // declares nothing to judge the data by, so it keeps the data as it is
-      if (index < 0 || index >= written.length) {
+      if (index < 0) {
         return undefined;
       }
       if (written[index] === false) {
         return data;
       }
-      option = retrieveOption(written[index]);
+      const shown = written[index];
+      option = retrieveSchema<unknown, S, F>(
+        context,
+        isSchemaObject<S>(shown) ? shown : schemaFrom(rootSchema, {}),
+        rootSchema,
+        data,
+      );
       optionIndex = index;
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const place = getValidationTarget<S>(option, rootSchema).$ref;

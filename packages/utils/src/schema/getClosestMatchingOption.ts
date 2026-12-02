@@ -425,6 +425,17 @@ function reachesBrokenRef<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, nod
   });
 }
 
+/** Returns whether `retrieveSchema()` retrieves the subschema at `node` without throwing: whether no `$ref` a merge of
+ * it resolves names nothing or loops, see `reachesBrokenRef()`
+ *
+ * @param graph - The graph the node is in
+ * @param node - The subschema
+ * @returns - Whether the subschema can be retrieved
+ */
+export function retrievesWithoutThrowing<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: NodeId): boolean {
+  return !reachesBrokenRef<S>(graph, node);
+}
+
 /** Returns the score `calculateIndexScore()` describes, counting a definition at this level of the data once however
  * many `allOf` entries name it and whatever the plan of the scope merged already, as a field's plan merges `X AND X` as
  * `X`: a base two entries share adds its properties once, and a definition whose `allOf` leads back to itself is not
