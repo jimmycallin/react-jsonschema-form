@@ -1,3 +1,4 @@
+import type { FormContextType, RJSFSchema, StrictRJSFSchema } from '../src/index.ts';
 /** Whether a retrieval is being made again with the views cache out of the way, see `retrieveSchema()` below */
 let fresh = false;
 
@@ -52,7 +53,11 @@ vi.mock(import('../src/schema/graph/keyedMemo.ts'), async (importOriginal) => {
 vi.mock(import('../src/schema/retrieveSchema.ts'), async (importOriginal) => {
   const actual = await importOriginal();
   const retrieve = actual.default;
-  function retrieveChecked(...args: Parameters<typeof retrieve>): ReturnType<typeof retrieve> {
+  function retrieveChecked<
+    T = unknown,
+    S extends StrictRJSFSchema = RJSFSchema,
+    F extends FormContextType = FormContextType,
+  >(...args: Parameters<typeof retrieve<T, S, F>>): S {
     const [{ validator, customMergeAllOf }] = args;
     // A test validator answering from a scripted list answers a second retrieval differently, and a mocked merge
     // counted by its test would count it twice
@@ -73,6 +78,3 @@ vi.mock(import('../src/schema/retrieveSchema.ts'), async (importOriginal) => {
   }
   return { ...actual, default: retrieveChecked };
 });
-
-// A module, so the helpers above are its own rather than globals
-export {};

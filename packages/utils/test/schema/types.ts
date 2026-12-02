@@ -15,5 +15,5 @@ export interface TestValidatorParams<T = unknown> {
 export interface TestValidatorType extends ValidatorType {
   setReturnValues(params?: TestValidatorParams): void;
   /** Whether `isValid()` or `validateFormData()` still has answers scripted by `setReturnValues()` to give in turn */
-  answersInTurn(): boolean;
+  answersInTurn?(): boolean;
 }

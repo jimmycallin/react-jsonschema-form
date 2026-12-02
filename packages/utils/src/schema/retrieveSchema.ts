@@ -329,7 +329,7 @@ export function retrieveFieldFor<S extends StrictRJSFSchema, F extends FormConte
  * @param depData - The data the field's conditions are checked against and its `dependencies` qualify against
  * @returns - The plan of the field
  */
-export function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
+function planFieldFor<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   root: SchemaGraph<S>,
   field: Provenance<S>,

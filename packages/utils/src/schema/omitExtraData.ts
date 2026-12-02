@@ -124,6 +124,11 @@ function pathOf(place: Place): FieldPathList {
   return path;
 }
 
+/** Whether `property` is no extra key `retrieveSchema()` stubbed */
+function isNoExtraKey(_key: string, property: unknown): boolean {
+  return !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG);
+}
+
 /** The types whose field renders fields of its own for the values in it */
 const CONTAINER_TYPES = new Set(['object', 'array']);
 
@@ -197,10 +202,13 @@ export default function omitExtraData<
     if (required || !isObject(kept)) {
       return kept;
     }
-    const requiredKeys = new Set(requiredOfKept.get(kept));
-    return Object.entries(kept).every(([key, value]) => !requiredKeys.has(key) && isValueEmpty(value))
-      ? undefined
-      : kept;
+    const requiredKeys = requiredOfKept.get(kept) ?? [];
+    for (const key of Object.keys(kept)) {
+      if (requiredKeys.includes(key) || !isValueEmpty(kept[key])) {
+        return kept;
+      }
+    }
+    return undefined;
   }
 
   /** `fieldSchema` expanded where the form collapses it as a recursive field: the data it holds is still the field's,
@@ -268,6 +276,9 @@ export default function omitExtraData<
     if (asWritten && typeof fieldSchema.type === 'string' && !CONTAINER_TYPES.has(fieldSchema.type)) {
       return data;
     }
+    if (asWritten && !above && isPlainContainer(fieldSchema)) {
+      return keepPlain(fieldSchema, data, place, dropsEmpty);
+    }
     if (!asWritten && namesFalse(fieldSchema)) {
       return undefined;
     }
@@ -281,6 +292,15 @@ export default function omitExtraData<
     const { not } = retrieved;
     if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
       return undefined;
+    }
+    if (
+      !asWritten &&
+      !above &&
+      !mergesAny(retrieved) &&
+      isPlainContainer(retrieved) &&
+      unreadDependencies(field, isObject(data) ? data : {}).length === 0
+    ) {
+      return keepPlain(retrieved, data, place, dropsEmpty);
     }
     // The options of a select are its constants, which leave no branch to keep data by: an `enum` beside a list makes
     // it one, and a list of constants leaves a `oneOf` beside it to be read
@@ -396,16 +416,18 @@ export default function omitExtraData<
     }
     const { graph, node } = nodeOfSchema<S>(field, rootSchema);
     const own = field.properties ?? {};
-    return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id }) =>
-      graph
-        .subschemas(id, DEPENDENCIES_KEY)
-        .filter(([trigger]) => Object.hasOwn(data, trigger) && !Object.hasOwn(own, trigger))
-        .flatMap(([, entry]) => {
-          // A boolean entry declares no key to keep
-          const entryNode = graph.node(entry);
-          return entryNode.kind === 'schema' ? [entryNode.raw] : [];
-        }),
-    );
+    return scopeOf<S>(graph, node, 'unconditional').flatMap(({ id, raw }) => {
+      // The data's keys are matched against the entries as written before the graph is asked for any entry
+      const entries: unknown = Reflect.get(raw, DEPENDENCIES_KEY);
+      return Object.keys(isObject(entries) ? entries : {})
+        .filter((trigger) => Object.hasOwn(data, trigger) && !Object.hasOwn(own, trigger))
+        .flatMap((trigger) => {
+          // A list of names and a boolean entry declare no key to keep
+          const entry = graph.child(id, DEPENDENCIES_KEY, trigger);
+          const entryNode = entry === undefined ? undefined : graph.node(entry);
+          return entryNode?.kind === 'schema' ? [entryNode.raw] : [];
+        });
+    });
   }
 
   /** Returns whether the object of `field`, showing `option`, declares a key whatever the data: the object, what its
@@ -479,14 +501,55 @@ export default function omitExtraData<
     const patternForbids = (key: string) =>
       patterned && Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
     const takes = (key: string, property: unknown) =>
-      hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
+      !patternForbids(key) &&
+      (hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
-        : (extra !== false && !closed) || isDeclared(key) || byPattern(key);
-    const required = new Set(own.required ?? []);
+        : (extra !== false && !closed) || isDeclared(key) || byPattern(key));
+    return keptProperties(own, data, place, takes);
+  }
+
+  /** Whether `container`, which holds no keyword that merges or takes extra keys, is a container field whose contents
+   * `keepPlain()` keeps: one of a single container type that no `const` or `enum` makes a select of whole values, and
+   * whose absent `additionalProperties` takes no extra key
+   */
+  function isPlainContainer(container: S): boolean {
+    return (
+      (container.type === 'object' || container.type === 'array') &&
+      container.const === undefined &&
+      container.enum === undefined &&
+      !absentKeywordAllows<S, F>(context, container)
+    );
+  }
+
+  /** Keeps what the field of `container`, a plain container, see `isPlainContainer()`, renders of `data`: an object each
+   * key its `properties` name, a list its items
+   */
+  function keepPlain(container: S, data: unknown, place: Place, dropsEmpty: boolean): unknown {
+    if (container.type === 'array') {
+      return Array.isArray(data) ? omitItems(container, data, place) : undefined;
+    }
+    if (!isObject(data)) {
+      return undefined;
+    }
+    const kept = keptProperties(container, data, place, isNoExtraKey);
+    if (dropsEmpty) {
+      requiredOfKept.set(kept, container.required ?? []);
+    }
+    return kept;
+  }
+
+  /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps it */
+  function keptProperties(
+    own: S,
+    data: GenericObjectType,
+    place: Place,
+    takes: (key: string, property: unknown) => boolean,
+  ): GenericObjectType {
+    const required = own.required ?? [];
     const kept: GenericObjectType = {};
     for (const [key, property] of Object.entries(own.properties ?? {})) {
-      if (Object.hasOwn(data, key) && !patternForbids(key) && takes(key, property)) {
-        const value = omit(property, data[key], { parent: place, key }, required.has(key));
+      if (Object.hasOwn(data, key) && takes(key, property)) {
+        const value = omit(property, data[key], { parent: place, key }, required.includes(key));
         if (value !== undefined) {
           setOwn(kept, key, value);
         }

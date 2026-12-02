@@ -466,6 +466,10 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         };
         expect(omitExtraData(context, schema, schema, { a: 'x', b: 'y', z: 1 })).toEqual({ a: 'x', b: 'y' });
       });
+      it('keeps nothing of a value of another type than the array beside the entries', () => {
+        const schema: RJSFSchema = { type: 'array', items: { type: 'string' }, allOf: [{ minItems: 1 }] };
+        expect(omitExtraData(context, schema, schema, 'text')).toBeUndefined();
+      });
       it('keeps nothing by a false entry', () => {
         const schema: RJSFSchema = { type: 'object', properties: { a: { type: 'string' } }, allOf: [false] };
         expect(omitExtraData(context, schema, schema, { a: 'x', z: 1 })).toEqual({ a: 'x' });
@@ -2617,6 +2621,11 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       it('keeps the data of a dependencies entry keyed by a property the schema does not declare', () => {
         const schema: RJSFSchema = { ...closed, properties: { a: string }, dependencies: { x: entry } };
         expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(data);
+      });
+
+      it('keeps no more for a dependencies list of names keyed by a property the schema does not declare', () => {
+        const schema: RJSFSchema = { ...closed, properties: { a: string }, dependencies: { x: ['a'] } };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual({ a: '1', x: '1' });
       });
 
       it('keeps no more for a boolean dependencies entry keyed by a property the schema does not declare', () => {
