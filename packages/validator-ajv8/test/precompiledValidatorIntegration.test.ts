@@ -3,10 +3,8 @@
  * omitExtraData work correctly when given an AJV8PrecompiledValidator whose schemas were
  * compiled from a oneOf/anyOf that contains options with `additionalProperties: false`.
  *
- * The critical property under test: omitExtraData's handleOneOf relaxes
- * `additionalProperties:false → true` before scoring options, and the compile list holds the
- * relaxed form of every option the schema graph names, so that precompiled validators can find
- * them via isValid() without throwing.
+ * The critical property under test: the compile list holds the scored form of every option the
+ * schema graph names, so that precompiled validators can find them via isValid() without throwing.
  */
 
 import {
@@ -51,9 +49,6 @@ const STRICT_OPTIONS: RJSFSchema[] = [
 
 /** oneOf with direct additionalProperties:false on each branch */
 const STRICT_ONEOF_SCHEMA: RJSFSchema = { type: 'object', oneOf: STRICT_OPTIONS };
-
-/** Copies of the options the compile list does not hold, which a caller may hand the matchers to ignore extra keys */
-const RELAXED_COPIES = STRICT_OPTIONS.map((option) => ({ ...option, additionalProperties: true }));
 
 /** oneOf where each branch is a $ref to a definition that has additionalProperties:false */
 const STRICT_ONEOF_REF_SCHEMA: RJSFSchema = {
@@ -103,13 +98,6 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
           1,
         );
       });
-      it('matches uncompiled copies of the options that allow extra keys', () => {
-        const formData = { kind: 'a', foo: 'hello', extra: 'data' };
-        expect(() =>
-          getFirstMatchingOption({ validator }, formData, RELAXED_COPIES, STRICT_ONEOF_SCHEMA),
-        ).not.toThrow();
-        expect(getFirstMatchingOption({ validator }, formData, RELAXED_COPIES, STRICT_ONEOF_SCHEMA)).toBe(0);
-      });
     });
 
     describe('getClosestMatchingOption()', () => {
@@ -135,20 +123,6 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
           ),
         ).toBe(1);
       });
-      it('scores uncompiled copies of the options that allow extra keys', () => {
-        expect(() =>
-          getClosestMatchingOption({ validator }, STRICT_ONEOF_SCHEMA, { kind: 'a', extra: 'data' }, RELAXED_COPIES, 0),
-        ).not.toThrow();
-        expect(
-          getClosestMatchingOption(
-            { validator },
-            STRICT_ONEOF_SCHEMA,
-            { kind: 'b', bar: 'world', extra: 'data' },
-            RELAXED_COPIES,
-            0,
-          ),
-        ).toBe(1);
-      });
     });
 
     describe('omitExtraData()', () => {
@@ -158,7 +132,7 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
         ).toEqual({ kind: 'a', foo: 'hello' });
       });
 
-      it('does not throw when formData contains extra keys (exercises the relaxation path)', () => {
+      it('does not throw when formData contains a key no branch declares', () => {
         expect(() =>
           omitExtraData({ validator }, STRICT_ONEOF_SCHEMA, STRICT_ONEOF_SCHEMA, {
             kind: 'a',

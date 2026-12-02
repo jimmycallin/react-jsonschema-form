@@ -231,11 +231,6 @@ describe('getValidationSchemas()', () => {
       { $ref: '#/properties/v/oneOf/0' },
       { type: 'object', properties: { a: { $ref: '#/properties/v/oneOf/0/properties/a' } } },
       { $ref: '#/properties/v/oneOf/1' },
-      {
-        type: 'object',
-        properties: { b: { $ref: '#/properties/v/oneOf/1/properties/b' } },
-        additionalProperties: true,
-      },
     ]);
   });
 
@@ -254,7 +249,7 @@ describe('getValidationSchemas()', () => {
     };
     const rootSchema: RJSFSchema = { type: 'object', properties: { v: { oneOf: [option, strict] } } };
     // Scoring reads an option where it sits rather than the copy retrieved with the data's keys stubbed into it, so
-    // one scored form serves whatever keys the data holds, and the strict option gets one plain and one relaxed
+    // one scored form serves whatever keys the data holds
     const name = { $ref: '#/properties/v/oneOf/1/properties/name' };
     expect(listed(rootSchema)).toEqual([
       rootSchema,
@@ -266,7 +261,6 @@ describe('getValidationSchemas()', () => {
       },
       { $ref: '#/properties/v/oneOf/1' },
       { type: 'object', properties: { name }, additionalProperties: false },
-      { type: 'object', properties: { name }, additionalProperties: true },
     ]);
   });
   it('lists an option with no names of its own by pointer alone, which it is scored by whatever its keys hold', () => {

@@ -2339,7 +2339,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
     });
 
     describe('oneOf with $ref options resolves references before scoring', () => {
-      it('resolves a $ref option and relaxes additionalProperties:false before scoring', () => {
+      it('resolves a $ref option before scoring', () => {
         const schema: RJSFSchema = {
           definitions: {
             Strict: {
@@ -2351,8 +2351,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           oneOf: [{ $ref: '#/definitions/Strict' }, { type: 'object', properties: { age: { type: 'number' } } }],
         };
         const formData = { name: 'Alice', extra: 'drop' };
-        // Scoring uses the resolved+relaxed schema so isValid sees the Strict definition without
-        // additionalProperties:false — the first option matches.
+        // Scoring reads the Strict definition through its $ref, and the first option matches
         testValidator.setReturnValues({ isValid: [false, true, false, true] });
         const result = omitExtraData({ validator: testValidator }, schema, schema, formData);
         // The best-matching option is the resolved Strict schema; extra key is dropped.

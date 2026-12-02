@@ -2455,7 +2455,6 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
           valueToMatch,
           options,
           -1,
-          false,
           getDiscriminatorFieldFromSchema<S>(schema),
           { seeding: view, keyword: key, offeredBy: view.schema },
         );
