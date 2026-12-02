@@ -533,7 +533,7 @@ export function getValidationTarget<S extends StrictRJSFSchema = RJSFSchema>(sch
  */
 export function getScoringTarget<S extends StrictRJSFSchema = RJSFSchema>(schema: S, rootSchema: S): S {
   const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
-  return scoringTarget<S>(graph, node, false);
+  return scoringTarget<S>(graph, node);
 }
 
 /** Returns whether `data` meets `option`, an `anyOf`/`oneOf` option as `retrieveSchema()` hands it out, as
@@ -569,9 +569,7 @@ export function isValidOption<S extends StrictRJSFSchema = RJSFSchema, F extends
     typeof source === 'boolean'
       ? source
       : validator.isValid(
-          scoring
-            ? scoringTarget<S>(source.graph, source.node, false, looseRequired)
-            : targetOf<S>(source.graph, source.node),
+          scoring ? scoringTarget<S>(source.graph, source.node, looseRequired) : targetOf<S>(source.graph, source.node),
           data,
           rootSchema,
         ),

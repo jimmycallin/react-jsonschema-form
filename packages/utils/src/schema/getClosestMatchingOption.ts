@@ -291,7 +291,6 @@ function propertyScore<
       formValue,
       getByPath<unknown[]>(value, xxxOfKey),
       -1,
-      false,
       getDiscriminatorFieldFromSchema<S>(value),
       { seeding: scored.plan ?? planAt<S, F>(context, where()), keyword: xxxOfKey, offeredBy: value },
     ).score();
@@ -632,14 +631,13 @@ const ownKeyLists = new KeyedMemo<KeptForData<readonly boolean[]>>();
 let checkedPicks: WeakSet<object> | undefined;
 
 /** Returns the index of the option of `options` closest to `formData`, as `getClosestMatchingOption()` describes,
- * with each option matched as `optionMatches()` matches it under `relax`, and that option's score
+ * with each option matched as `optionMatches()` matches it, and that option's score
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
  * @param rootSchema - The root JSON schema of the entire form
  * @param formData - The form data associated with the schema
  * @param options - The list of options that can be selected from, boolean ones included
  * @param selectedOption - The index of the currently selected option, -1 for none
- * @param relax - Whether an option's `additionalProperties: false` is relaxed for matching
  * @param [discriminatorField] - The name of the property the options are told apart by
  * @param [listing] - The field and keyword listing the options, where each is scored as declared, or else each is
  *        scored where `retrieveSchema()` would read it
@@ -653,7 +651,6 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   formData: T | undefined,
   options: readonly unknown[],
   selectedOption: number,
-  relax: boolean,
   discriminatorField?: string,
   listing?: Listing<S>,
   offeredBy?: S,
@@ -672,7 +669,6 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       options,
       optionNodes,
       selectedOption,
-      relax,
       discriminatorField,
       whereDeclared,
       stubsOwnKeys,
@@ -713,7 +709,6 @@ function bestOption<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       // Decides whether an option whose `properties` name nothing matches the extra keys of the data
       optionMatchKey(context),
       rootSchema,
-      relax,
       discriminatorField,
       selectedOption,
       ...stubsOwnKeys,
@@ -925,7 +920,6 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   options: readonly unknown[],
   optionNodes: readonly OptionNode<S>[],
   selectedOption: number,
-  relax: boolean,
   discriminatorField: string | undefined,
   declaredAt: (index: number, option: S) => Where<S> | undefined,
   stubsOwnKeys: readonly boolean[],
@@ -967,7 +961,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
     formData === undefined
       ? []
       : pool.filter((index) =>
-          optionMatches<S, F>(context, formData, optionNodes[index], relax, shared ? undefined : discriminatorField),
+          optionMatches<S, F>(context, formData, optionNodes[index], shared ? undefined : discriminatorField),
         );
   if (validIndexes.length === 1) {
     return { index: validIndexes[0], score: scoreOfMatch(validIndexes[0]) };
@@ -1009,7 +1003,7 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
 }
 
 /** Returns the index of the option of `options` closest to `formData`, as `getClosestMatchingOption()` describes,
- * with each option matched as `optionMatches()` matches it under `relax`, and scored where `listing` declares it, such
+ * with each option matched as `optionMatches()` matches it, and scored where `listing` declares it, such
  * as where the merge rebuilding its list adopted it, or else where `retrieveSchema()` would read it
  *
  * @param context - The `SchemaContext` that will be forwarded to all the APIs
@@ -1017,7 +1011,6 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
  * @param formData - The form data associated with the schema
  * @param options - The list of options that can be selected from, boolean ones included
  * @param selectedOption - The index of the currently selected option, -1 for none
- * @param relax - Whether an option's `additionalProperties: false` is relaxed for matching
  * @param [discriminatorField] - The name of the property the options are told apart by
  * @param [listing] - The field offering the options and the keyword holding them
  * @param [offeredBy] - The field offering the options, where no `listing` names it
@@ -1029,7 +1022,6 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
   formData: unknown,
   options: readonly unknown[],
   selectedOption: number,
-  relax: boolean,
   discriminatorField?: string,
   listing?: Listing<S>,
   offeredBy?: S,
@@ -1044,7 +1036,6 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
     formData,
     options,
     selectedOption,
-    relax,
     discriminatorField,
     listing,
     offeredBy,
@@ -1102,7 +1093,6 @@ export default function getClosestMatchingOption<
     formData,
     options,
     selectedOption,
-    false,
     discriminatorField,
     undefined,
     offeredBy,
