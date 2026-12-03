@@ -55,12 +55,6 @@ export default function getTestValidator<T = unknown>({
           testValidator.errorList = errorList;
         }
       },
-      answersInTurn() {
-        return (
-          (Array.isArray(testValidator.isValidResult) && testValidator.isValidResult.length > 0) ||
-          testValidator.validatorData.length > 0
-        );
-      },
       reset() {
         testValidator.validatorData = [];
         testValidator.isValidResult = [];

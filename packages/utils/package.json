@@ -23,7 +23,6 @@
   "scripts": {
     "build": "tsdown -c ../../tsdown.base.mts",
     "test": "vitest run",
-    "test:views": "vitest run -c vitest.views.config.mts",
     "test:debug": "node --inspect-brk ../../node_modules/.bin/vitest --pool=forks"
   },
   "peerDependencies": {
