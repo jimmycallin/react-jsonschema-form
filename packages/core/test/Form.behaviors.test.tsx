@@ -19,7 +19,7 @@ import type {
   WidgetProps,
 } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
-import { act, render, within } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
@@ -777,7 +777,7 @@ describe('omitExtraData on submit', () => {
 
   it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
     // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
-    const { node, onChange } = createFormComponent({
+    const { onChange } = createFormComponent({
       schema: {
         $ref: '#/$defs/node',
         $defs: {
@@ -793,7 +793,7 @@ describe('omitExtraData on submit', () => {
       liveOmit: 'onChange',
     });
 
-    await user.type(within(node).getByRole('textbox'), '2');
+    await user.type(screen.getByRole('textbox'), '2');
 
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: { a: '12' } }), 'root_a');
   });
