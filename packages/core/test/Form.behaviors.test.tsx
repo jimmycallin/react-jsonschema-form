@@ -747,6 +747,34 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { kind: 'simple' } }), expect.anything());
   });
 
+  const keyedOptions: RJSFSchema[] = [
+    { properties: { a: { const: '1' } }, unevaluatedProperties: false },
+    { properties: { a: { const: '2' }, extra: {} } },
+  ];
+  it.each<[string, RJSFSchema, string, object]>([
+    ["its own oneOf's option closing the object", { oneOf: keyedOptions }, '1', { a: '1' }],
+    ["its then's oneOf's option closing the object", { if: true, then: { oneOf: keyedOptions } }, '1', { a: '1' }],
+    ["its own oneOf's option declaring the key", { oneOf: keyedOptions }, '2', { a: '2', extra: 'loaded' }],
+  ])(
+    'submits a loaded value under a dependencies entry by %s as the form shows it (#6035)',
+    async (_, entry, a, kept) => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { a: { type: 'string', enum: ['1', '2'] }, extra: { type: 'string' } },
+          dependencies: { a: entry },
+        },
+        initialFormData: { a, extra: 'loaded' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_extra') !== null).toBe('extra' in kept);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: kept }), expect.anything());
+    },
+  );
+
   it('omits on each change the data of a schema applying itself again through a dependencies entry the data activates (#6052)', async () => {
     // A submit validates the data, which recurses through the entry in the validator itself, so the change is checked
     const { node, onChange } = createFormComponent({
