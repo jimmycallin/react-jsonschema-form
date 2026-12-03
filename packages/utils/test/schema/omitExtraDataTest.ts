@@ -14,6 +14,7 @@ import { DEPENDENCY_SPELLINGS } from '../testUtils/dependencySpellings.ts';
 import { identityMergeAllOf } from '../testUtils/parsedSchemaData.ts';
 import { PET_RESOURCE_SCHEMA } from '../testUtils/testData.ts';
 import looseSchema from './graph/looseSchema.ts';
+import { miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 export default function omitExtraDataTest(testValidator: TestValidatorType) {
@@ -2583,6 +2584,55 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
       );
     });
 
+    describe('a loaded value under a key an unevaluatedProperties: false of the branch taken hides (#6035)', () => {
+      const string = { type: 'string' } as const;
+      it.each<[string, RJSFSchema, object, object]>([
+        [
+          'an else',
+          {
+            type: 'object',
+            properties: { kind: { type: 'string', enum: ['simple', 'advanced'] }, extra: string },
+            if: { properties: { kind: { const: 'advanced' } }, required: ['kind'] },
+            else: { properties: { kind: {} }, unevaluatedProperties: false },
+          },
+          { kind: 'simple', extra: 'loaded' },
+          { kind: 'simple' },
+        ],
+        [
+          'an allOf entry beside a list',
+          {
+            type: 'object',
+            properties: { name: string },
+            anyOf: [{ properties: { b: string } }, { properties: { c: string } }],
+            allOf: [{ properties: { name: {} }, unevaluatedProperties: false }],
+          },
+          { name: 'n', b: 'loaded' },
+          { name: 'n' },
+        ],
+      ])('drops it under %s', (_, schema, data, kept) => {
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, data)).toEqual(kept);
+      });
+    });
+    describe('a schema applying itself again through a dependencies entry the data activates (#6052)', () => {
+      const string = { type: 'string' } as const;
+      const node = (trigger: string, target: string): RJSFSchema => ({
+        type: 'object',
+        properties: { a: string },
+        dependencies: { [trigger]: { $ref: `#/$defs/${target}` } },
+      });
+      it.each<[string, RJSFSchema, object, object]>([
+        ['itself', { $ref: '#/$defs/A', $defs: { A: node('a', 'A') } }, { a: '1' }, { a: '1' }],
+        ['each other', { $ref: '#/$defs/A', $defs: { A: node('a', 'B'), B: node('a', 'A') } }, { a: '1' }, { a: '1' }],
+        [
+          'itself, by a key no schema declares',
+          { $ref: '#/$defs/A', $defs: { A: node('z', 'A') } },
+          { a: '1', z: '2' },
+          { a: '1' },
+        ],
+      ])('keeps the data of a schema applying %s once', (_, schema, data, kept) => {
+        expect(omitExtraData({ validator: testValidator }, schema, schema, data)).toEqual(kept);
+      });
+    });
     describe('a dependentSchemas entry the form does not read', () => {
       const string = { type: 'string' } as const;
       const entry = { properties: { c: string } };

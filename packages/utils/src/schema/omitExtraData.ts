@@ -178,7 +178,8 @@ export default function omitExtraData<
 ): T | undefined {
   /** Keeps what the field of `fieldSchema` at `path` renders of `data`, which is dropped as a whole where nothing of
    * it is described, or where it is an optional object holding only empty values. `shownAbove` names the options
-   * already shown at the path, so a `$ref` loop of options showing themselves ends
+   * already shown at the path and the `dependencies` entries already applied to its value, so a `$ref` loop of options
+   * showing themselves, or of entries applying themselves, ends
    */
   /** What the object a rendered option's field is a copy of says of its keys: which it declares, and whether its
    * `additionalProperties: false` closes it to the others
@@ -385,8 +386,9 @@ export default function omitExtraData<
     for (const entry of Array.isArray(retrieved.allOf) ? retrieved.allOf : []) {
       ownKept = keptByEither(ownKept, keep(entry, data, place, shownAbove, false, { isDeclared, closed }));
     }
-    for (const entry of unreadDependencies(field, data)) {
-      ownKept = keptByEither(ownKept, keep(entry, data, place, shownAbove, false, { isDeclared, closed }));
+    // An entry already applied to the value adds nothing, so a schema applying itself again through one ends (#6052)
+    for (const entry of unreadDependencies(field, data).filter((applied) => !shownAbove.includes(applied))) {
+      ownKept = keptByEither(ownKept, keep(entry, data, place, [...shownAbove, entry], false, { isDeclared, closed }));
     }
     // The option's field renders from a copy of the object holding what its branches add, so the keys it declares
     // are the object's and the option's
