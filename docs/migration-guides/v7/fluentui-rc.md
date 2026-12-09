@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/fluentui-rc
 
-> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 313 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 314 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -5608,6 +5608,40 @@ Add both methods. They answer with the form's own `SchemaContext`, which now car
 - Your implementation compiles.
 - Templates that call `registry.schemaUtils.canExpand()`, as every theme's `ObjectFieldTemplate` now does, show their Add button where you expect; see [A custom ObjectFieldTemplate calls registry.schemaUtils.canExpand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-field-template-calls-schema-utils-can-expand.md).
 
+### SchemaUtilsType gains getFieldTitleLookup()
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `utils-api`
+- schema: `any`
+- affects: `code`
+- related: [schema-utils-type-adds-constrains-alike-and-get-filled-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-adds-constrains-alike-and-get-filled-default.md), [schema-utils-type-gains-can-expand](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-can-expand.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-utils-type-gains-get-field-title-lookup.md
+
+`SchemaUtilsType` has a new required method, `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`. Add it to any `SchemaUtilsType` you write yourself rather than get from `createSchemaUtils()`.
+
+#### Detect
+
+- In your code, a class or object that implements `SchemaUtilsType` from `@rjsf/utils`, such as a test mock.
+- The type checker reports `Property 'getFieldTitleLookup' is missing in type '{ … }' but required in type 'SchemaUtilsType<…>'.` (TS2741) on it.
+
+#### Change
+
+`SchemaUtilsType` gains `getFieldTitleLookup(formData, uiSchema, formContext, fieldState)`, which returns the function `Form` hands its validator to title each error by the label its field shows.
+
+Add the method to your implementation. The simplest way is to delegate to an instance from `createSchemaUtils()`:
+
+```diff
++const real = createSchemaUtils(context, rootSchema);
+ const schemaUtils: SchemaUtilsType = {
+   ...
++  getFieldTitleLookup: real.getFieldTitleLookup.bind(real),
+ };
+```
+
+#### Verify
+
+The type checker accepts your implementation, and the errors `Form` reports are titled by the labels their fields show.
+
 ### shouldRenderOptionalField takes the field path as a required fifth argument
 
 - packages: `@rjsf/utils`
@@ -10102,13 +10136,14 @@ A schema with only one of the two keywords is unaffected.
 
 ### A select of constants read through a selector stores the constant
 
-- packages: `@rjsf/core`
-- uses: `form`
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`
 - schema: `any-of-one-of`
 - affects: `data`, `code`
+- codemod: `signatures`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-of-object-constants-stores-the-constant.md
 
-A select or multi-select of constants under a `discriminator` or `ui:optionsSchemaSelector` stored the value of that property, and now stores the option's constant. Name the constant in `ui:enumDisabled` and `ui:optgroups`.
+A select or multi-select of constants under a `discriminator` or `ui:optionsSchemaSelector` stored the value of that property, and now stores the option's constant, as `optionsList()` now values it. Name the constant in `ui:enumDisabled` and `ui:optgroups`.
 
 #### Detect
 
@@ -10118,7 +10153,7 @@ A select or multi-select of constants under a `discriminator` or `ui:optionsSche
 - In your uiSchema: `ui:optionsSchemaSelector` on such a field, on the `items` of such an array, or on the array itself where its uiSchema has no `items`. A `boolean` field read only this, and no `discriminator`.
 - In your uiSchema: a `ui:enumDisabled` or `ui:optgroups` entry for such a field that names the value of that property, such as `'a'`.
 - In your code: what reads the data of such a field, or the `value` of an entry of `options.enumOptions` in a custom widget, and expects the value of that property.
-- In your code: a custom field that renders a select from the `enumOptions` of `resolveDefaultWidget()` or from `optionsList()`.
+- In your code: a custom field that renders a select for such a field from the `enumOptions` of `resolveDefaultWidget()` or from `optionsList()`. Calls for a field with no selector are unchanged.
 - In saved data: such a field holding the value of that property.
 
 ```json
@@ -10153,7 +10188,7 @@ Picking an option added the value of the property the selector names, `'a'` abov
 
 Saved data holding the value of the property matches no option, so the select shows it as unselected. Replace it with the option's constant before passing it as `formData`.
 
-`resolveDefaultWidget()` and `optionsList()` still value such an option by the property the selector names. A custom field that renders a select from them stores the option's constant by reading it from the option's `schema` with `toConstant()`.
+`resolveDefaultWidget()` and `optionsList()` value such an option by its constant too, so a custom field that renders a select from them stores it. An option with no title is labelled with the value of its selector property, as before.
 
 #### Verify
 
@@ -10161,6 +10196,7 @@ Saved data holding the value of the property matches no option, so the select sh
 - The options a `ui:enumDisabled` names are disabled, and the options a `ui:optgroups` names are in their groups.
 - A custom widget reads the constant from `options.enumOptions`.
 - Saved data shows its option as selected.
+- A custom field built from `optionsList()` or `resolveDefaultWidget()` stores the option's constant.
 
 ### setFieldValue fills in the defaults of the value it writes
 
