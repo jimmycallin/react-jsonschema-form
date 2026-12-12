@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/semantic-ui
 
-> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 311 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 315 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -131,7 +131,7 @@ Most deep imports name something the package root exports too, so import it from
 +import { getUiOptions } from '@rjsf/utils';
 ```
 
-`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md).
+`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md). The root exports some other `@rjsf/core` components under their template or field names: `DescriptionField` as `DescriptionFieldTemplate`, `ErrorList` as `ErrorListTemplate`, `TitleField` as `TitleFieldTemplate`, `UnsupportedField` as `UnsupportedFieldTemplate`, and `AnyOfField` from `lib/components/fields/MultiSchemaField.js` as `MultiSchemaField`.
 
 These have no import path any more:
 
@@ -168,7 +168,7 @@ Every `@rjsf/*` package now ships only per-file ESM in `lib/`, and the `dist/` C
 
 Each package now publishes per-file modules and declarations in `lib/` only. The CommonJS build (`dist/index.cjs`), the bundled ESM build (`dist/<name>.esm.js`) and the `./dist` and `./dist/*.cjs` export paths are gone.
 
-Point every alias, mapping and import at the package root:
+Point every alias, mapping and import at the package root. A `dist/<file>.cjs` path was the CommonJS copy of `lib/<file>.js`, so treat it as that deep import:
 
 ```diff codemod
 -import Form from '@rjsf/core/dist/index.cjs';
@@ -183,6 +183,44 @@ Deep imports through `lib/` don't resolve either, see [imports from a package's 
 
 - No config or code refers to an `@rjsf/*` `dist/` path.
 - Your build and test runs resolve every `@rjsf/*` import.
+
+### Every RJSF package moves to 7 together
+
+- packages: `*`
+- uses: `form`
+- schema: `any`
+- affects: `setup`
+- codemod: `package-json`
+- related: [semantic-ui-theme-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/semantic-ui-theme-removed.md), [primereact-theme-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/primereact-theme-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-rjsf-package-moves-to-7-together.md
+
+Each `@rjsf/*` package now needs the other `@rjsf` packages it uses at 7, so a 6.x package beside a 7.x one is an unmet peer dependency. Raise every `@rjsf/*` range in your dependencies, overrides and pnpm catalogs to `^7.0.0` together.
+
+#### Detect
+
+- Your `package.json` lists an `@rjsf/*` package at a 6.x range in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`.
+- An `overrides`, `resolutions` or `pnpm.overrides` entry, or a catalog in `pnpm-workspace.yaml`, pins an `@rjsf/*` package to 6.x.
+- Your package manager reports an unmet `@rjsf/*` peer dependency.
+
+#### Change
+
+Raise every `@rjsf/*` package to 7, wherever its range is written:
+
+```diff
+-    "@rjsf/core": "^6.0.0",
+-    "@rjsf/utils": "^6.0.0",
+-    "@rjsf/validator-ajv8": "^6.0.0",
++    "@rjsf/core": "^7.0.0",
++    "@rjsf/utils": "^7.0.0",
++    "@rjsf/validator-ajv8": "^7.0.0",
+```
+
+A dependency written as `catalog:` takes its range from `pnpm-workspace.yaml`, so raise it there. `@rjsf/semantic-ui` and `@rjsf/primereact` have no 7.x release; see [The Semantic UI theme is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/semantic-ui-theme-removed.md) and [The PrimeReact theme is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/primereact-theme-removed.md).
+
+#### Verify
+
+- Your package manager installs with no unmet `@rjsf/*` peer dependency.
+- Your lockfile resolves every `@rjsf/*` package to the same 7.x version.
 
 ### getTestRegistry moved to @rjsf/core/testing
 
@@ -1440,6 +1478,38 @@ These apply only if you upgrade from 6.11.1 ([#5631](https://github.com/rjsf-tea
 - `onError` runs on a failed submit, with any `focusOnFirstError` error caught inside it.
 - A change made after new props render is validated with those props.
 - Widget errors stay hidden while your `noValidate` flag is set.
+
+### A complete template set requires ArrayFieldItemCollapseTemplate
+
+- packages: `@rjsf/utils`
+- uses: `typescript`, `custom-templates`, `custom-theme`
+- schema: `any`
+- affects: `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/complete-template-sets-require-array-item-collapse-template.md
+
+A complete template set now needs `ArrayFieldItemCollapseTemplate`. Add the component from `@rjsf/core` to a set you build by hand.
+
+#### Detect
+
+Look for a hand-built `TemplatesType` or `Registry.templates`. For a set named `AppTemplates`, TypeScript reports `Property 'ArrayFieldItemCollapseTemplate' is missing in type 'AppTemplates' but required in type 'DeclaredTemplatesType<unknown, StrictRJSFSchema, object>'.` (TS2322).
+
+#### Change
+
+Add the default template from `@rjsf/core` to your set:
+
+```diff
++import { ArrayFieldItemCollapseTemplate } from '@rjsf/core';
+ import type { TemplatesType } from '@rjsf/utils';
+
+-const templates: TemplatesType = appTemplates;
++const templates: TemplatesType = { ...appTemplates, ArrayFieldItemCollapseTemplate };
+```
+
+If you pass partial overrides to the `templates` prop of `Form`, core already supplies this template.
+
+#### Verify
+
+Your complete template set compiles with the new member.
 
 ### schema, uiSchema and registry props are read-only
 
@@ -2889,13 +2959,15 @@ Field identity is now two primitive strings.
 
 `FieldProps` and `FieldTemplateProps` receive both. `ArrayFieldTemplate`, `ArrayFieldTitleTemplate`, `ArrayFieldDescriptionTemplate`, `ArrayFieldItemButtonsTemplate`, `CyclicSchemaExpandTemplate`, `FieldErrorTemplate`, `FieldHelpTemplate`, `ObjectFieldTemplate` and `UnsupportedFieldTemplate` receive `id` instead of `fieldPathId`. Widgets and the other templates, such as `TitleFieldTemplate`, `DescriptionFieldTemplate`, `WrapIfAdditionalTemplate` and `BaseInputTemplate`, never received `fieldPathId` and have nothing to change here. The id helpers accept only a `string` id:
 
-```diff
+```diff codemod
+ import { titleId } from '@rjsf/utils';
+
 -const { fieldPathId } = props;
--<label htmlFor={fieldPathId.$id}>
--<h2 id={titleId(fieldPathId)}>
+-const label = <label htmlFor={fieldPathId.$id}>{title}</label>;
+-const heading = <h2 id={titleId(fieldPathId)}>{title}</h2>;
 +const { id } = props;
-+<label htmlFor={id}>
-+<h2 id={titleId(id)}>
++const label = <label htmlFor={id}>{title}</label>;
++const heading = <h2 id={titleId(id)}>{title}</h2>;
 ```
 
 `FieldProps['onChange']` takes the `FieldPath` string instead of a `FieldPathList`. Forward the `fieldPath` prop the field already holds, and its `id`:
@@ -3654,7 +3726,7 @@ The type checker accepts the call, and it returns the same defaults as before.
 - related: [form-get-registry-is-build-registry](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-default-registry-removed.md
 
-The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme()` for the core fields, widgets and templates, a single generator such as `generateFields()`, or import the one component you need.
+The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme()` for the core fields, widgets and templates, or import the one component you need.
 
 #### Detect
 
@@ -3673,14 +3745,14 @@ The `getDefaultRegistry()` export of `@rjsf/core` is removed. Use `generateTheme
 +const { fields, widgets, templates } = generateTheme();
 ```
 
-Use the individual generator for the one dictionary you need:
+For one dictionary, read it from `generateTheme()` the same way:
 
 ```diff codemod
 -import { getDefaultRegistry } from '@rjsf/core';
-+import { generateFields } from '@rjsf/core';
++import { generateTheme } from '@rjsf/core';
 
 -const { StringField } = getDefaultRegistry().fields;
-+const { StringField } = generateFields();
++const { StringField } = generateTheme().fields;
 ```
 
 To reuse a single component, import it directly, as in `import { StringField } from '@rjsf/core'`, so the rest of the core components stay out of your bundle. To build a full registry, see [Form.getRegistry is now the buildRegistry export](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-get-registry-is-build-registry.md).
@@ -3910,6 +3982,7 @@ Check the keys yourself where you need to tell an empty object from a filled one
 - uses: `typescript`, `ui-schema`
 - schema: `any`
 - affects: `code`
+- codemod: `ui-schema`
 - related: [ui-schema-entries-are-unknown](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-schema-entries-are-unknown.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/items-ui-schema-function-item-can-be-undefined.md
 
@@ -3963,6 +4036,7 @@ A parameter annotated with the element type alone, as `(item: { label: string })
 ```diff codemod
 -import { JUNK_OPTION_ID } from '@rjsf/utils';
 +const JUNK_OPTION_ID = '_$junk_option_schema_id$_';
+ export const isJunk = (id: string) => id === JUNK_OPTION_ID;
 ```
 
 #### Verify
@@ -6176,10 +6250,12 @@ These keys in `ui:options` are ignored, as [the exceptions to the equivalence](h
 
 Move the keys out of `ui:options`:
 
-```diff
-- 'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
-+ 'ui:field': 'MyField',
-+ 'ui:fieldReplacesAnyOrOneOf': true,
+```diff codemod
+ const uiSchema: UiSchema = {
+-  'ui:options': { field: 'MyField', fieldReplacesAnyOrOneOf: true },
++  'ui:field': 'MyField',
++  'ui:fieldReplacesAnyOrOneOf': true,
+ };
 ```
 
 A layout grid's `children` entry passes its extra properties as the cell's `ui:options`, so a `field` there moves to `ui:field` in the cell's own `uiSchema` entry.
@@ -7604,7 +7680,7 @@ A `dependencies`/`dependentSchemas` entry, `then`/`else` or chosen `anyOf`/`oneO
 
 #### Change
 
-Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations written in the same form apply too: two `dependencies` lists combine, and two schemas, `dependentSchemas` entries included, keep these constraints of both.
+Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations apply too: two `dependencies` lists combine, two schemas, `dependentSchemas` entries included, keep these constraints of both, and a key written as a list on one side and a schema on the other keeps both.
 
 With this schema and the form data `{ "k": "1", "p": {} }`, the form rendered only `p.d`. It now renders `p.c` and `p.d`, and under `allOf: 'populateDefaults'` fills `p.c` with `1`:
 
@@ -7626,7 +7702,7 @@ Update the snapshots, stored values and validation expectations that relied on t
 #### Verify
 
 - The form renders the fields of every `allOf` entry that applies, and fills the defaults your `allOf` defaults behavior selects.
-- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the same-form nested dependency constraints described above.
+- Live validation and submission apply the `allOf`, `not` and `dependentRequired` constraints from both the field or property and the branch or chosen option, plus the nested dependency constraints described above.
 - A multi-select whose items and branch each declare a `not` lists every option both accept.
 - `retrieveSchema()` and `getDefaultFormState()` return the schemas and data your tests expect.
 
@@ -8962,12 +9038,14 @@ Where both the field and the option declare a keyword, the merge works like this
 
 - A bound both declare, such as `maxItems`, `maxLength` or `minimum`, keeps the stricter of the two: an option's `maxItems: 5` beside the field's `maxItems: 3` stops Add at three items, and switching to that option trims the array to three.
 - An option's `true` subschema, such as `items: true`, leaves the field's subschema in place, a tuple included. A field's `false` subschema stays in place of the option's.
-- An option's `items` schema beside the field's tuple applies to each of its positions, and to the items past it where the tuple declares `additionalItems`. A tuple declaring none stays at its length, and so does an option's tuple beside the field's `items` schema.
+- An option's `items` schema beside the field's tuple applies to each of its positions and to the items past it, since it describes every item, and so does the field's `items` schema beside an option's tuple.
 - An `enum` the option declares is its own list as it stands, since its `ui:enumNames` are read by position against it. A value the field's `enum` doesn't list stays, and validation rejects it.
 - Two `required` lists ask for every name either does.
-- A `not`, or a conditional (`if`, `then` and `else` together), that the option declares replaces the field's as a whole.
-- Any other keyword both declare, such as a `format` or a `pattern`, is the option's.
-- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, is left to the field's `allOf` merge, which meets the two once the `$ref` is resolved.
+- A `not` of both is kept, and a conditional (`if`, `then` and `else` together) the option declares holds beside the field's. Two `pattern`s both hold, and a whole-number `multipleOf` is a multiple of both.
+- A `type`, a `const` or a `format` both declare is the option's. An object `default` within a subschema is laid over the field's key by key.
+- A subschema either declares through a `$ref`, such as `items: { "$ref": "#/$defs/short" }`, keeps the `$ref` beside the other's keywords, and the field meets the two once the `$ref` is resolved. Where both declare one, the two are kept as the entries of an `allOf`.
+
+These are the rules a `then`, `else` or `dependencies` schema is met with its field by; see [A keyword in a then or else is met with the field's own](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-keywords-meet-the-fields-own.md).
 
 The field's `title`, `description`, `deprecated` and `default` stay with the field. Its own template labels it whichever option is selected; see [An anyOf or oneOf field is labelled once by its own template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/any-of-one-of-field-labelled-once-by-its-template.md).
 
@@ -9019,13 +9097,63 @@ A native number input, through `ui:options.inputType: 'number'` or the `updown` 
 
 - Typing `-` into the field doesn't break your handler, and the field shows RJSF's type error until the value parses.
 
+### An object const leaves out the defaults of keys it doesn't name
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `form-props`, `utils-api`
+- schema: `defaults`, `enums`
+- affects: `data`
+- related: [object-const-wins-over-defaults-beneath-it](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-wins-over-defaults-beneath-it.md), [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md
+
+A key an object `const` doesn't name used to start with its `default`, giving data the `const` rejects; it now starts without it unless the data or the object's `ui:initialValue` holds it. Pass the key's value in `formData` to start with it.
+
+#### Detect
+
+- In your schema, an object `const`, on the field or an ancestor, beside a key it doesn't name that has a `default`: a declared property's, an `allOf` entry's, an `additionalProperties` default, a `default` of the object itself or of an object between it and the `const`, or the `false`, empty object or `minItems` items the form fills in for a boolean, object or array key it requires.
+- In your tests or stored values, the starting data of such a form.
+- In your code, a call to `getDefaultFormState()` with `includeUndefinedValues` on such an object, for a key it doesn't name with or without a default.
+
+#### Change
+
+An object `const` is the object's whole value. A key it doesn't name used to start with its default all the same, so the form started with data the `const` rejects. Such a key now starts without it, whoever declares the key and wherever its default comes from. With this schema, the form started as `{ "p": { "k": "a", "other": "O" } }` and now starts as `{ "p": { "k": "a" } }`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "p": {
+      "type": "object",
+      "const": { "k": "a" },
+      "properties": { "k": { "type": "string" }, "other": { "type": "string", "default": "O" } }
+    }
+  }
+}
+```
+
+A key the form data or the object's own `ui:initialValue` holds a value for is still kept. A `ui:initialValue` set on an ancestor of the object doesn't keep it; set it on the object itself. Where the object already differs from the `const` through those, the `const` rejects it either way, so its other keys start with their defaults as beside no `const`. That includes a key only an `anyOf`/`oneOf` option of the object declares, which 6.11.1 left out even then beside the object's own `const`.
+
+To start the form with the key's default, pass it in `formData`:
+
+```diff
+- <Form schema={schema} validator={validator} />
++ <Form schema={schema} validator={validator} formData={{ p: { k: 'a', other: 'O' } }} />
+```
+
+#### Verify
+
+- An object under a `const` starts with only the keys the `const` names, unless its data or its own `ui:initialValue` holds a value for others.
+- `constAsDefaults: 'never'` still turns the `const` off, so every key starts with its default.
+- A call to `getDefaultFormState()` with `includeUndefinedValues` no longer lists a key the `const` doesn't name, with or without a default, as `undefined`, which the `const` rejects as well.
+- Under the Optional Data Controls, an optional object whose only other value was the default of a key its `const` doesn't name now starts behind its Add button.
+
 ### An object const wins over the defaults beneath it
 
 - packages: `@rjsf/core`, `@rjsf/utils`
 - uses: `form`, `form-props`
 - schema: `defaults`, `enums`
 - affects: `data`
-- related: [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md), [all-of-const-takes-precedence-under-const-as-defaults-always](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-const-takes-precedence-under-const-as-defaults-always.md)
+- related: [optional-object-filled-only-by-const-starts-behind-add](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/optional-object-filled-only-by-const-starts-behind-add.md), [all-of-const-takes-precedence-under-const-as-defaults-always](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/all-of-const-takes-precedence-under-const-as-defaults-always.md), [object-const-leaves-out-keys-it-doesnt-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-leaves-out-keys-it-doesnt-name.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-const-wins-over-defaults-beneath-it.md
 
 A key's own `default` used to win over an object `const` above it, starting the form with data the `const` rejects; the `const` now wins at any depth. Pass the key's value in `formData`, or set `constAsDefaults: 'never'`, to start with the default.
@@ -9033,6 +9161,7 @@ A key's own `default` used to win over an object `const` above it, starting the 
 #### Detect
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
+- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where a property the object declares itself has a `const` of its own.
 - In your tests or stored values, the starting data of such a form.
 
 #### Change
@@ -9067,7 +9196,7 @@ The value an ancestor's `const` gives a nested field also takes the place of the
 }
 ```
 
-A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
+A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value matches, without the defaults of keys only that option declares, unless the object already differs from the `const` through its data or its `ui:initialValue`. With this schema, the form started as `{ "o": { "kind": "x", "p": 1 } }` and now starts as `{ "o": { "kind": "y" } }`:
 
 ```json
 {
@@ -9085,6 +9214,25 @@ A nested object with `anyOf` or `oneOf` starts in the option the `const`'s value
 }
 ```
 
+Where the form matches no option to the `const`'s value, as where the data holds none of an option's keys, it shows the first option, and a value the `const` names takes the `const`'s value over a `const` anywhere inside that option, nested option lists included, and over one on a property the field declares itself, which renders beside the option, on every pass, under `constAsDefaults: 'always'` too. So it does over the option `retrieveSchema()` merges into a field beside `dependencies`, and, where the `const` names the key of a `dependencies` entry that offers `anyOf` or `oneOf`, over the `const` of a property the field declares itself, though the field shows no option list. A `ui:initialValue` on the field takes the `const`'s place, so the option's own `const`s win over it, as a property's own `const` does. With this schema, the form started as `{ "p": { "k": "b", "q": "Q" } }` and now starts as `{ "p": { "k": "a" } }`, as it already did with the `const` on `p` itself:
+
+```json
+{
+  "type": "object",
+  "const": { "p": { "k": "a" } },
+  "properties": {
+    "p": {
+      "type": "object",
+      "properties": { "k": { "type": "string" } },
+      "anyOf": [
+        { "properties": { "k": { "const": "b" }, "q": { "default": "Q" } } },
+        { "properties": { "r": { "default": "R" } } }
+      ]
+    }
+  }
+}
+```
+
 To start the form with the key's default, pass it in `formData`, or set [`constAsDefaults`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#constasdefaults) to `'never'`:
 
 ```diff
@@ -9095,6 +9243,7 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 #### Verify
 
 - The form starts with the values the `const` names, at every depth.
+- A field with `anyOf`/`oneOf` whose `const` no option matches starts in the first option, with the `const`'s values.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.
 
 ### omitExtraData drops a declared key a false pattern matches
@@ -9655,7 +9804,7 @@ The object now starts behind its Add button and stays out of the form data, as a
 #### Verify
 
 - The form starts with the object filled again.
-- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, a default its parent hands it, or a `ui:initialValue`.
+- Anything else that gives the object a value still opens it: a `default` of its own or of one of its properties, or a default its parent hands it, for a key the `const` names, or a `ui:initialValue`.
 
 ### A property declared beside anyOf or oneOf and in an option is read from beside them
 
@@ -10292,6 +10441,74 @@ No code has to change. Update tests; "before" is what 6.11.0 gives:
 
 - In the nested example, the form mounts with `{ w: { p: { kind: 'obj', note: 'from-option', extra: 'from-root' } } }`, the data the round trip gives.
 - An object property of the option still gets the empty object a switch from another object option gives it: with `meta: { type: 'object', properties: { a: { type: 'string' } } }` in `Obj`, the switch from `None` writes `meta: {}`, as before.
+
+### A keyword in a then or else is met with the field's own
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`
+- schema: `enums`, `arrays`, `any-of-one-of`
+- affects: `data`, `experience`
+- related: [then-else-tuple-meets-field-tuple-by-position](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position.md), [then-else-option-list-merges-with-field-options](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-option-list-merges-with-field-options.md), [branch-redeclaration-keeps-own-constraints](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-keywords-meet-the-fields-own.md
+
+A constraint in a `then`, `else`, `dependencies` schema or merged option replaced the field's own. Now both hold, as in an `allOf`; the branch's annotations, `type`, `enum`, `const` and `format` still win. Move a bound a branch loosens into each branch.
+
+#### Detect
+
+- In your schema: a field declaring a bound, such as `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `multipleOf` or `pattern`, that a `then`, `else` or `dependencies` schema declares again with a looser value, on the field or on a parent object, as `then: { properties: { seats: { maximum: 500 } } }` for a field declaring `maximum: 10`.
+- In your schema: a field declaring a `uniqueItems`, a `contains` or a `propertyNames` that a branch declares again, or a `dependencies` key the field writes as a list of names and the branch as a schema, or the other way round.
+- In your schema: an array field declaring a tuple where a branch declares one `items` schema, or one `items` schema where a branch declares a tuple, or a tuple under `items` where a branch declares `prefixItems`.
+- In your schema: an object with `dependencies` and an `anyOf` or `oneOf` whose matching option declares a tuple for a property that declares its own.
+- In your code or tests: `retrieveSchema()` or `getDefaultFormState()` results for such a field.
+- On the rendered page: such a field keeps the stricter limit, or renders the field's own tuple positions.
+
+#### Change
+
+Before, a keyword the branch declared replaced the one the field declared, so the form rendered and validated live against the branch's alone, though a validator given the schema applies both. Now the two are met keyword by keyword, as two entries of an `allOf` are:
+
+- A bound keeps the stricter value. Two `pattern`s both hold, the branch's in an `allOf`, so an error names the pattern it fails as written. A whole-number `multipleOf` is a multiple of both, which live validation names in its error: `multipleOf: 2` on the field and `multipleOf: 3` in the branch report `must be multiple of 6` live, where a submit reports `must be multiple of 3`. `uniqueItems` holds where either asks for it. A decimal `multipleOf`, or one whose least multiple with the field's is too large to divide by exactly, is the branch's, since such a multiple rejects values a validator's division accepts.
+- A `not`, an `allOf` and the `dependentRequired` lists of both are kept, as they are where [a branch redeclares them](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/branch-redeclaration-keeps-own-constraints.md), and so are those beneath any keyword both declare, such as a `contains`. Two `contains` that differ both hold, the branch's in an `allOf` with its own `minContains` and `maxContains`. A `dependencies` key one writes as a list of names and the other as a schema is met into one schema that requires those names too.
+- One `items` schema is met with each position of the other side's tuple and describes the items past it. A tuple under `items` and one under `prefixItems` are met into one `prefixItems` tuple.
+- A tuple an option merged beside `dependencies` declares is met with the field's own position by position, as [a `then`'s is](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-tuple-meets-field-tuple-by-position.md).
+
+A branch still changes what it is declared to change. Its `title`, `description`, `default`, `examples`, `readOnly` and `writeOnly` win, as do the keywords naming the kind of value or the values outright: its `type`, `enum`, `const` and `format`. An object `default` is laid over the field's key by key, so `default: { x: 1 }` on the field and `default: { y: 2 }` in the branch fill `{ x: 1, y: 2 }`, as before. An object `const` is no longer merged that way: the branch's `const: { y: 2 }` is the whole value, where v6 built `{ x: 1, y: 2 }`, a value neither schema names. A property it adds is rendered where the field's `additionalProperties` is `false`. Its `anyOf` or `oneOf` is [merged with the field's](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/then-else-option-list-merges-with-field-options.md) as before.
+
+With this schema and the form data `{ plan: 'pro' }`, `seats` took up to 500 and offered no error at 200, which the validator rejected on submit. It now keeps `maximum: 10`:
+
+```ts
+import { RJSFSchema } from '@rjsf/utils';
+
+const schema: RJSFSchema = {
+  type: 'object',
+  properties: {
+    plan: { type: 'string', enum: ['free', 'pro'] },
+    seats: { type: 'integer', minimum: 1, maximum: 10 },
+  },
+  if: { properties: { plan: { const: 'pro' } }, required: ['plan'] },
+  then: { properties: { seats: { maximum: 500 } } },
+};
+```
+
+To let a branch loosen a keyword, move it off the field and into each branch, which is also what makes the validator accept the value:
+
+```diff
+   properties: {
+     plan: { type: 'string', enum: ['free', 'pro'] },
+-    seats: { type: 'integer', minimum: 1, maximum: 10 },
++    seats: { type: 'integer', minimum: 1 },
+   },
+   if: { properties: { plan: { const: 'pro' } }, required: ['plan'] },
+   then: { properties: { seats: { maximum: 500 } } },
++  else: { properties: { seats: { maximum: 10 } } },
+```
+
+#### Verify
+
+- Under each branch the field shows the limit you expect, and a value the form accepts passes validation on submit.
+- A `transformErrors` that reads `params.multipleOf` of a field both declare a `multipleOf` for gets the multiple of both while live validation runs.
+- A field a branch relabels keeps the branch's `title`, `description` and `default`.
+- An array field whose branch declares one `items` schema keeps its own tuple positions, each with the branch's constraints.
+- `retrieveSchema()` results hold the keywords of both the field and the branch.
 
 ### A then or else list beside a field's own oneOf or anyOf is merged with it
 
@@ -11239,21 +11456,26 @@ Core's `GridTemplate` now takes a column's width as `span` and adds `rjsf-grid-r
 
 #### Detect
 
-- `ui:col` entries in your `uiSchema` with a Bootstrap 3 class such as `className: 'col-xs-4'`, or `ui:row` entries with `className: 'row'`, rendered by `@rjsf/core`.
+- `ui:col` or `ui:columns` entries in your `uiSchema` with a Bootstrap 3 class such as `className: 'col-xs-4'`, or `ui:row` entries with `className: 'row'`, rendered by `@rjsf/core`.
 - The rendered page: grid columns no longer take their widths.
 
 #### Change
 
-The `GridTemplate` takes a column's width as a `span` prop (`'ui:col': { span: 4 }`) in place of a `col-xs-4` class, and adds `rjsf-grid-row` and `rjsf-grid-column` itself:
+The `GridTemplate` takes a column's width as a `span` prop (`'ui:col': { span: 4 }`) in place of a `col-xs-4` class, and a `ui:columns` passes its `span` to each of its columns as it passed the class. It adds `rjsf-grid-row` and `rjsf-grid-column` itself:
 
-```diff
- 'ui:row': {
--  className: 'row',
-   children: [
--    { 'ui:col': { className: 'col-xs-4', children: ['first'] } },
-+    { 'ui:col': { span: 4, children: ['first'] } },
-   ],
- },
+```diff codemod
+ const uiSchema: UiSchema = {
+   'ui:field': 'LayoutGridField',
+   'ui:layoutGrid': {
+     'ui:row': {
+-      className: 'row',
+       children: [
+-        { 'ui:col': { className: 'col-xs-4', children: ['first'] } },
++        { 'ui:col': { span: 4, children: ['first'] } },
+       ],
+     },
+   },
+ };
 ```
 
 A layout grid that stays on Bootstrap 3 through `@rjsf/bootstrap3` keeps its `className: 'row'` and `className: 'col-xs-*'` properties, see [Bootstrap 3 moved](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/bootstrap-3-markup-moved-to-bootstrap3.md).
@@ -12816,31 +13038,33 @@ Style `[aria-disabled='true']`, or read the new `pending` prop, to show it:
 - related: [alt-date-parts-named-by-field-label](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md), [daisyui-date-picker-trigger-and-popup-markup-changed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md), [shadcn-select-names-its-combobox-and-fills-placeholders](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-select-names-its-combobox-and-fills-placeholders.md), [translatable-string-is-a-const-object](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translatable-string-is-a-const-object.md), [number-input-title-tooltip-and-name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-input-title-tooltip-and-name.md), [forbidden-extra-key-row-shows-error](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/forbidden-extra-key-row-shows-error.md), [custom-select-widget-applies-aria-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-select-widget-applies-aria-props.md), [required-array-widget-needs-min-items](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-array-widget-needs-min-items.md), [markdown-needs-markdown-template](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/markdown-needs-markdown-template.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/translate-string-table-needs-new-keys.md
 
-v7 adds 20 `TranslatableString` keys for date parts, pickers, selects, groups, array items, numeric inputs and forbidden keys. A custom `translateString` that maps every key must add them, or fall back to `englishStringTranslator()`.
+v7 adds 22 `TranslatableString` keys for date parts, pickers, selects, groups, array items, numeric inputs and forbidden keys. A custom `translateString` that maps every key must add them, or fall back to `englishStringTranslator()`.
 
 #### Detect
 
 - In your code, a `translateString` passed to `Form` that looks each key up in a table or `switch` of your own, with no fallback to `englishStringTranslator()` for keys it doesn't know.
-- On the rendered page, an empty or `undefined` date part name, picker button, placeholder, group name or tooltip in a translated form.
+- On the rendered page, an empty or `undefined` date part name, picker button, range message, placeholder, group name or tooltip in a translated form.
 - If your table is typed `Record<TranslatableString, string>`, the type checker reports the keys it is missing.
 
 #### Change
 
 These keys are new in v7. Each English default is what `englishStringTranslator()` returns, with `%1` and `%2` replaced by the parameters.
 
-| Key                                                                            | English default                                      | Used for                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `YearLabel`, `MonthLabel`, `DayLabel`                                          | `year`, `month`, `day`                               | `AltDateWidget` part names and placeholders; see [AltDateWidget date parts are named by the field's label and the part](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md)                                          |
-| `HourLabel`, `MinuteLabel`, `SecondLabel`                                      | `hour`, `minute`, `second`                           | `AltDateTimeWidget` part names and placeholders                                                                                                                                                            |
-| `DateElementAriaLabel`                                                         | `%1, %2`                                             | how a date part's name combines the field's label and the part                                                                                                                                             |
-| `SelectPlaceholder`                                                            | `Select ...`                                         | the name and placeholder of a select no label names; see [shadcn's SelectWidget names its combobox and fills an empty placeholder](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-select-names-its-combobox-and-fills-placeholders.md)           |
-| `RadioGroupName`                                                               | `Choose an option`                                   | the name of a radio group no label names; see [A SelectWidget or RadioWidget of your own applies the names rjsf hands it](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-select-widget-applies-aria-props.md)                                    |
-| `RequiredGroupCue`                                                             | `required`                                           | the end of a required checkbox group's accessible name; see [A required checkbox group, multiple select, file input or array widget needs minItems](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-array-widget-needs-min-items.md)            |
-| `DoneLabel`, `TimeLabel`                                                       | `Done`, `Time`                                       | `@rjsf/daisyui`'s date picker Done button and time input label; see [daisyUI's date pickers open from a combobox button into one popup element](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md) |
-| `NumberInputTitle`, `IntegerInputTitle`                                        | `Enter a number`, `Enter a whole number`             | the title of a numeric input; see [Numeric inputs carry a title shown as a tooltip and used as a fallback name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-input-title-tooltip-and-name.md)                                                  |
-| `AdditionalPropertyKeyNotAllowed`                                              | `The key "%1" is not allowed here`                   | the error on a row for a forbidden extra key; see [A row for a forbidden extra key shows an error from the first render](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/forbidden-extra-key-row-shows-error.md)                                         |
-| `CopyItemButton`, `MoveUpItemButton`, `MoveDownItemButton`, `RemoveItemButton` | `Copy %1`, `Move %1 up`, `Move %1 down`, `Remove %1` | the buttons of an array item named through `ui:options.itemLabel`; `RemoveItemButton` also names the remove button of a selected item in `@rjsf/shadcn`'s multiple select                                  |
-| `ItemNameWithNumber`                                                           | `%1 (%2)`                                            | an array item named through `ui:options.itemLabel` that shares its name with another, and each thumb of a `@rjsf/mui` range of several values                                                              |
+| Key                                                                            | English default                                                          | Used for                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `YearLabel`, `MonthLabel`, `DayLabel`                                          | `year`, `month`, `day`                                                   | `AltDateWidget` part names and placeholders; see [AltDateWidget date parts are named by the field's label and the part](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-parts-named-by-field-label.md)                                          |
+| `HourLabel`, `MinuteLabel`, `SecondLabel`                                      | `hour`, `minute`, `second`                                               | `AltDateTimeWidget` part names and placeholders                                                                                                                                                            |
+| `DateElementAriaLabel`                                                         | `%1, %2`                                                                 | how a date part's name combines the field's label and the part                                                                                                                                             |
+| `SelectPlaceholder`                                                            | `Select ...`                                                             | the name and placeholder of a select no label names; see [shadcn's SelectWidget names its combobox and fills an empty placeholder](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-select-names-its-combobox-and-fills-placeholders.md)           |
+| `RadioGroupName`                                                               | `Choose an option`                                                       | the name of a radio group no label names; see [A SelectWidget or RadioWidget of your own applies the names rjsf hands it](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/custom-select-widget-applies-aria-props.md)                                    |
+| `RequiredGroupCue`                                                             | `required`                                                               | the end of a required checkbox group's accessible name; see [A required checkbox group, multiple select, file input or array widget needs minItems](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/required-array-widget-needs-min-items.md)            |
+| `DoneLabel`, `TimeLabel`                                                       | `Done`, `Time`                                                           | `@rjsf/daisyui`'s date picker Done button and time input label; see [daisyUI's date pickers open from a combobox button into one popup element](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md) |
+| `NumberInputTitle`, `IntegerInputTitle`                                        | `Enter a number`, `Enter a whole number`                                 | the title of a numeric input; see [Numeric inputs carry a title shown as a tooltip and used as a fallback name](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/number-input-title-tooltip-and-name.md)                                                  |
+| `AdditionalPropertyKeyNotAllowed`                                              | `The key "%1" is not allowed here`                                       | the error on a row for a forbidden extra key; see [A row for a forbidden extra key shows an error from the first render](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/forbidden-extra-key-row-shows-error.md)                                         |
+| `CopyItemButton`, `MoveUpItemButton`, `MoveDownItemButton`, `RemoveItemButton` | `Copy %1`, `Move %1 up`, `Move %1 down`, `Remove %1`                     | the buttons of an array item named through `ui:options.itemLabel`; `RemoveItemButton` also names the remove button of a selected item in `@rjsf/shadcn`'s multiple select                                  |
+| `ItemNameWithNumber`                                                           | `%1 (%2)`                                                                | an array item named through `ui:options.itemLabel` that shares its name with another, and each thumb of a `@rjsf/mui` range of several values                                                              |
+| `SavedDateOutOfRange`                                                          | `The saved date is outside the supported range. Its value is unchanged.` | the MUI picker message for a saved date outside its range                                                                                                                                                  |
+| `EditedDateOutOfRange`                                                         | `This date is outside the supported range. The edit has not been saved.` | the MUI picker message for an edited date outside its range                                                                                                                                                |
 
 Add each to your table, or fall back to the English translator for keys you don't translate:
 
@@ -12857,7 +13081,7 @@ A `TranslatableString` key is its English text, so a table keyed by `Translatabl
 
 #### Verify
 
-In a form rendered with your `translateString`, date parts, daisyUI's pickers, untitled selects and radio groups, required checkbox groups, numeric input tooltips, forbidden extra keys and array item buttons all show translated text.
+In a form rendered with your `translateString`, date parts, daisyUI's pickers, untitled selects and radio groups, required checkbox groups, numeric input tooltips, forbidden extra keys and array item buttons all show translated text. The MUI pickers show translated `SavedDateOutOfRange` and `EditedDateOutOfRange` messages when saved and edited dates are outside the range.
 
 ### ui:enumOrder now orders boolean options and constant anyOf or oneOf options
 
