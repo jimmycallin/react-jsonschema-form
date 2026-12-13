@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/validator-ata
 
-> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 327 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 328 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -2420,7 +2420,7 @@ isValid(schema, formData, rootSchema) {
 ### A custom widget or theme takes its error state from hasWidgetErrors
 
 - packages: `@rjsf/core`, `@rjsf/utils`
-- uses: `custom-widgets`, `custom-theme`
+- uses: `custom-widgets`, `custom-templates`, `custom-theme`
 - schema: `any`
 - affects: `code`, `appearance`
 - codemod: `flag`
@@ -2431,7 +2431,7 @@ Built-in widgets no longer style themselves invalid just because `rawErrors` is 
 
 #### Detect
 
-- In your custom widget or theme: an error state computed from `rawErrors.length`.
+- In your custom widget, `BaseInputTemplate` or theme: an error state computed from `rawErrors.length`.
 - On the rendered page: your widget shows a red outline under `ui:hideError`.
 
 #### Change
@@ -3086,6 +3086,72 @@ The standalone function's signature also changed; see [@rjsf/utils schema functi
 
 - Options with a `discriminator` read as before, so a value none of them holds still selects nothing.
 - Your code takes the branch you expect for empty data, which now yields the first option.
+
+### A class can no longer extend Form
+
+- packages: `@rjsf/core`
+- uses: `form`
+- schema: `any`
+- affects: `code`
+- codemod: `form-props`
+- related: [form-ref-is-a-formref-handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md), [form-omit-extra-data-method-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-omit-extra-data-method-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-cannot-be-extended-by-a-class.md
+
+`Form` was a class component that your own class could extend to override its methods, and is now a function component, so `class AppForm extends Form` throws as its file loads. Write a function component that renders `Form`, and move each override to a prop.
+
+#### Detect
+
+- `extends Form` on a class in your code, where `Form` comes from `@rjsf/core`.
+- The page or a test fails as it loads with `TypeError: Class extends value #<Object> is not a constructor or null`.
+- The type checker reports `TS2507`, with a message that ends in `is not a constructor function type.`, on the class.
+
+#### Change
+
+Write a function component under the same name that renders `Form` with the props it is given. They include `ref`, so the component's own `ref` still reaches the form:
+
+```diff
+-class AppForm extends Form {
+-  focusOnError(error) {
+-    openSection(error.property);
+-  }
+-}
++const openError = (error) => openSection(error.property);
++const AppForm = (props) => (
++  <Form {...props} focusOnFirstError={props.focusOnFirstError === true ? openError : props.focusOnFirstError} />
++);
+```
+
+In TypeScript, the name is also no longer a class type, so a ref typed with it fails the type check. `useRef<AppForm>(null)` reports `'AppForm' refers to a value, but is being used as a type here. Did you mean 'typeof AppForm'?` (TS2749), and `useRef<InstanceType<typeof AppForm>>(null)` reports a message with `does not satisfy the constraint 'abstract new (...args: any) => any'.` (TS2344). Type either as `FormRef<MyData>`, with `FormRef` imported from `@rjsf/core` and your form-data type in place of `MyData`.
+
+Move each thing the class overrode to what does that job now:
+
+| Your class overrides                        | Use                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onChange`, to change or refuse an edit     | [`transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#transformchange), see [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md)                                                                                                                                                  |
+| `onChange`, `onBlur`, `onFocus`             | The prop of that name, with a handler that does the class's work and calls the one in the props                                                                                                                                                                                                                                                       |
+| `onSubmit`                                  | The `onSubmit` prop for work on valid data, and an element around the `Form` for work on every submit                                                                                                                                                                                                                                                 |
+| `validate`                                  | [`customValidate`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#customvalidate) or [`transformErrors`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#transformerrors)                                                                                                                                                                                                        |
+| `validateFormWithFormData`                  | `customValidate` or `transformErrors` for a check that blocks a submit, and [`onError`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#onerror) for work on a failed one. `validateForm()` called this method, and up to v6.11.0 so did every submit, while `Form` never calls one you put on the ref's handle                                                     |
+| `focusOnError`                              | [`focusOnFirstError`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#focusonfirsterror) with your function, where the form sets that prop. Call `focusOnError(error)` on the form's ref for what `super.focusOnError(error)` did. Where your code calls `focusOnError()` on your component's ref, give that handle your function too, with `useImperativeHandle()` |
+| `omitExtraData`                             | Coming from v6.11.0 or earlier, your own trimming in the `onSubmit` handler. For calls on a ref, see [The Form omitExtraData() instance method is removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-omit-extra-data-method-removed.md)                                                                                                                                                  |
+| `render` or `renderErrors`                  | Markup around the `Form`, or a template such as [`ErrorListTemplate`](https://rjsf-team.github.io/react-jsonschema-form/docs/advanced-customization/custom-templates#errorlisttemplate)                                                                                                                                                                                                             |
+| `reset`, `submit` or another ref method     | A ref of your own on the `Form`, and `useImperativeHandle()` for the handle your component's callers get                                                                                                                                                                                                                                              |
+| `state`, `setState()` or a lifecycle method | [A ref to Form holds a FormRef handle](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-ref-is-a-formref-handle.md) for the state, and an Effect or an event handler for the rest                                                                                                                                                                                                               |
+
+A callback your component sets replaces the one its callers pass. Where they may pass it too, as they may `onSubmit`, `customValidate` or `transformErrors`, call theirs from yours and keep what it returns.
+
+Three of the replacements in the table run at another time than the method did:
+
+- An overridden `onChange` got `(newValue, path, newErrorSchema, id)` for the changed field, before the form applied the edit. The prop gets `(event, id)` once the edit is applied, with the whole form's data in `event.formData`, so read the field from there. It also runs on a `reset()` and, under `liveOmit` or `liveValidate` set to `onBlur`, on a blur that changes the data or the errors. The method ran on neither. Where the class passed a changed value on to the form's own `onChange`, use `transformChange`.
+- An overridden `onSubmit` got every submit before validation, while the prop runs only once the data is valid. Put work for every submit on an element around the `Form`, in `onSubmitCapture`, which runs before the form's own handler. Where the class also stopped the event from reaching an outer form, call `stopPropagation()` in that element's `onSubmit`, since in `onSubmitCapture` it would keep the event from the `Form` too. Leave the work itself out of `onSubmit`, which a `submit()` on the ref right after an edit doesn't reach.
+- Up to v6.11.0, a form with the `omitExtraData` prop trimmed its data with the overridden method. v6.11.1 already trimmed by the schema, as `Form` does now, so coming from it, keep the prop and drop the override. Coming from an earlier version, leave the prop out and trim in your `onSubmit` handler. Where validation has to see the trimmed data, trim in `transformChange`, and trim the data you pass the form too.
+
+#### Verify
+
+- The file loads, and each page that renders the component shows the form.
+- A `ref` on the component still reaches the methods your code calls.
+- What the class did on an invalid submit still happens on one.
+- The submitted data has the keys it had before.
 
 ### FormContextType is object, so formContext keys must be named
 
@@ -5070,7 +5136,7 @@ The expanded cycles also decide what sanitizing, `ui:required` and `omitExtraDat
 - uses: `form-props`
 - schema: `any`
 - affects: `code`, `data`
-- related: [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md), [transform-change-keeps-cleared-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md)
+- related: [form-takes-initial-form-data-or-form-data](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-takes-initial-form-data-or-form-data.md), [form-data-shows-each-new-value-you-pass](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/form-data-shows-each-new-value-you-pass.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md
 
 The form now applies an edit before `onChange` reports it, so not storing the event no longer refuses it, and a rewrite that undoes the edit leaves it shown. Move that logic into `transformChange(next, previous)`.
@@ -5100,17 +5166,17 @@ By the time `onChange` runs, the form has already applied the edit, so not stori
 Return `next` to take the edit, `previous` to refuse it, or another value. Keep these rules in mind:
 
 - It runs for every keystroke, so a rewrite has to hold for a value the user is still typing and for a field they cleared, which is `undefined`. Upper-casing holds. Trimming would remove a space as soon as it is typed.
+- Pass the `undefined` of a field the user cleared through. After `transformChange` runs, the form fills in the schema's defaults, so a field whose key you left out takes its `default` back wherever the form fills that `default`, as it does unless you changed `emptyObjectFields`. Destructuring the key away drops it, and so does copying with `JSON.parse(JSON.stringify(next))`: copy with `structuredClone()` instead.
 - Return `next`'s unchanged subtrees as they are, so their fields don't render again.
 - Keep the function pure. The form may call it more than once for the same edit, the way React may [call a component more than once](https://react.dev/reference/rules/components-and-hooks-must-be-pure).
 - A decision that has to wait, such as a server check, can still undo an edit afterwards with `setFieldValue()`.
 
 A form passed `formData` can keep computing a field from other fields in `onChange` and passing the result back. Under `initialFormData`, [compute it in `transformChange`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#compute-a-field-from-other-fields), and into `initialFormData` too, since the seed doesn't go through `transformChange`.
 
-A `transformChange` that drops keys holding `undefined` loses the user's clears, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
-
 #### Verify
 
 - A refused edit no longer shows in the form, and a rewritten value shows as rewritten while the user types.
+- A field with a `default` that the user cleared stays empty, both right away and after the next edit elsewhere in the form.
 - When an edit switches a `oneOf`/`anyOf` option, the selector stays on the option the user picked unless you refuse the switch or rewrite that field's data. A rewrite elsewhere in the form keeps the choice. A rewrite at the field keeps it only while the rewritten data still fits the picked option, and otherwise moves the selector to the option that data fits.
 
 ### Registry members are read-only
@@ -7194,7 +7260,7 @@ See [Custom widget options](https://rjsf-team.github.io/react-jsonschema-form/do
 ### A custom widget reads its label, description and required marker from the plan
 
 - packages: `@rjsf/core`
-- uses: `custom-widgets`
+- uses: `custom-widgets`, `custom-templates`
 - schema: `any`
 - affects: `code`, `appearance`, `experience`
 - codemod: `flag`
@@ -7205,8 +7271,8 @@ See [Custom widget options](https://rjsf-team.github.io/react-jsonschema-form/do
 
 #### Detect
 
-- `hideLabel` read in a custom widget in your code to decide whether to draw its own label or description.
-- A custom widget for `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` or `@rjsf/mantine` that passes `required={required}` to a component that draws its label, such as a MUI `TextField`, a Chakra `Field.Root`, a Fluent `Field` or a Mantine input.
+- `hideLabel` read in a custom widget or `BaseInputTemplate` in your code to decide whether to draw its own label or description.
+- A custom widget or `BaseInputTemplate` for `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` or `@rjsf/mantine` that passes `required={required}` to a component that draws its label, such as a MUI `TextField`, a Chakra `Field.Root`, a Fluent `Field` or a Mantine input.
 - A custom `SelectWidget` in your code that reads `aria-describedby` from its props, used by `AltDateWidget`'s date parts.
 - On the rendered page, a widget's description or label shows twice or not at all, or a required `anyOf`/`oneOf` field shows a second `*` beneath its option selector.
 
@@ -7224,11 +7290,11 @@ Each widget is now handed its field's `presentation` plan; see [displayLabel, ra
 + {widgetDescription && <p id={widgetDescription.id}>{widgetDescription.text}</p>}
 ```
 
-A required `anyOf`/`oneOf` field shows one `*`, on the field's own label ([#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573)). In `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` and `@rjsf/mantine`, a custom widget that hands `required` to a component drawing its label marks that label from [`templateMarksRequired()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatemarksrequired). Otherwise it shows a second `*` beneath the selector, and none when it is the selector drawing the field's label.
+A required `anyOf`/`oneOf` field shows one `*`, on the field's own label ([#5573](https://github.com/rjsf-team/react-jsonschema-form/issues/5573)). In `@rjsf/mui`, `@rjsf/chakra-ui`, `@rjsf/fluentui-rc` and `@rjsf/mantine`, a custom widget that hands `required` to a component drawing its label marks that label from [`templateMarksRequired()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatemarksrequired). Otherwise it shows a second `*` beneath the selector, and none when it is the selector drawing the field's label. Such a component also puts its `required` on the native input, so give the input your widget's own `required` apart from the marker, or an option's input under a required field loses the attribute:
 
 ```diff
 - <TextField label={label} required={required} />
-+ <TextField label={label} required={templateMarksRequired(props)} />
++ <TextField label={label} required={templateMarksRequired(props)} slotProps={{ htmlInput: { required } }} />
 ```
 
 A `SelectWidget` of your own describes an `AltDateWidget`'s parts only by reading its props through [`widgetAriaProps()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#widgetariaprops), since `DateElement` hands it a plan of its own instead of an `aria-describedby`.
@@ -7243,7 +7309,7 @@ A widget you register under a built-in key such as `RadioWidget` or `AltDateWidg
 #### Verify
 
 - Each field shows one label and one description, whichever of the template or your widget draws them.
-- Under a required `anyOf`/`oneOf` field, your widget's label shows a `*` only where it draws the field's label.
+- Under a required `anyOf`/`oneOf` field, your widget's label shows a `*` only where it draws the field's label, and the option's input is still `required`.
 - Every id in an `AltDateWidget` part's `aria-describedby` exists in the page.
 
 ### The Widget type is a SlotComponent and has no MergedWidget member
@@ -7342,7 +7408,7 @@ Without the declaration such a widget shows its label or description twice. Wher
 ### A widget's value and the value its handlers take are unknown
 
 - packages: `@rjsf/utils`
-- uses: `typescript`, `custom-widgets`, `custom-fields`
+- uses: `typescript`, `custom-widgets`, `custom-templates`, `custom-fields`
 - schema: `any`
 - affects: `code`
 - related: [alt-date-widgets-read-only-string-dates](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/alt-date-widgets-read-only-string-dates.md)
@@ -7983,7 +8049,7 @@ There is no option that keeps the earlier rendering while leaving both schemas i
 - uses: `form`
 - schema: `defaults`, `any-of-one-of`, `enums`
 - affects: `data`
-- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [transform-change-keeps-cleared-keys](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md), [set-field-value-fills-in-defaults](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/set-field-value-fills-in-defaults.md)
+- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [set-field-value-fills-in-defaults](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/set-field-value-fills-in-defaults.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/cleared-field-takes-a-changed-fields-default.md
 
 A field the user cleared now takes the new default when its schema changes, and a constant `anyOf`/`oneOf` with a `default` now stays cleared under `useDefaultIfFormDataUndefined`. Restore the old result from `transformChange` if you relied on it.
@@ -8012,7 +8078,7 @@ A new `schema` prop runs no `transformChange`, so a field that has to stay empty
 #### Verify
 
 - After an `if`/`then` switch, an option switch or a new `schema` prop, cleared fields show the result your form expects.
-- A `transformChange` that writes `undefined` back keeps the key, see [A transformChange that drops a cleared key loses the clear](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md).
+- A `transformChange` that writes `undefined` back keeps the key, see [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md).
 
 #### If you can't preserve it
 
@@ -10357,7 +10423,7 @@ Mind which seed you pass. If you pass `formData={data}` and store every edit in 
 +<Form initialFormData={record} onChange={(e) => setDraft(e.formData)} ref={formRef} />
 ```
 
-Or remount the form under a `key`.
+Or remount the form under a new `key`, and put the record back in `data` in the same handler. The remounted form shows the `formData` it is passed, so a new `key` alone keeps the edits.
 
 #### Verify
 
@@ -11040,45 +11106,6 @@ To keep values without an offset, change the field's schema to `format: "iso-tim
 - Picking a time in a `format: "time"` field yields a value ending in your browser's offset (`Z` or `+HH:MM`/`-HH:MM`), and the input still shows only the time.
 - A field switched to `format: "iso-time"` yields the time with no offset.
 
-### A transformChange that drops a cleared key loses the clear
-
-- packages: `@rjsf/core`
-- uses: `form-props`
-- schema: `defaults`
-- affects: `data`, `code`
-- related: [refuse-or-rewrite-edits-in-transform-change](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md), [cleared-field-takes-a-changed-fields-default](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/cleared-field-takes-a-changed-fields-default.md)
-- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/transform-change-keeps-cleared-keys.md
-
-Under `useDefaultIfFormDataUndefined`, a clear now holds only while the key is there holding `undefined`, and a missing key no longer counts as cleared. Pass the `undefined` through in `transformChange`, and copy with `structuredClone()`.
-
-#### Detect
-
-- `mergeDefaultsIntoFormData: 'useDefaultIfFormDataUndefined'` in your `defaultFormStateBehavior`.
-- A `transformChange` in your code that removes keys holding `undefined`, for example by destructuring them away.
-- A `transformChange` that copies with `JSON.parse(JSON.stringify(next))`.
-- On the rendered page, a field the user cleared that fills its default back in.
-
-#### Change
-
-A clear holds only while the key is there holding `undefined`. A missing key used to count as cleared too. Pass the `undefined` through to keep it:
-
-```diff
--const transformChange = ({ code, ...rest }) => (code ? { ...rest, code: code.toUpperCase() } : rest);
-+const transformChange = (next) => (next.code === undefined ? next : { ...next, code: next.code.toUpperCase() });
-```
-
-`JSON.parse(JSON.stringify(next))` drops every `undefined`. Copy with `structuredClone()` instead:
-
-```diff
--const copy = JSON.parse(JSON.stringify(next));
-+const copy = structuredClone(next);
-```
-
-#### Verify
-
-- A field the user cleared stays empty after the next edit elsewhere in the form.
-- See [Refusing or rewriting an edit moves from onChange to transformChange](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/refuse-or-rewrite-edits-in-transform-change.md) for the other rules `transformChange` has to follow.
-
 ### A typeless falsy const writes its value with constAsDefaults never
 
 - packages: `@rjsf/core`, `@rjsf/utils`
@@ -11207,6 +11234,44 @@ To keep filling those keys, give the field a type and declare them as properties
 #### Verify
 
 - The field's data shows the default's keys where you declared them as properties.
+
+### The ata validator no longer fills in defaults before it validates
+
+- packages: `@rjsf/validator-ata`
+- uses: `form`, `custom-validator`
+- schema: `defaults`
+- affects: `data`, `experience`, `code`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-does-not-fill-in-defaults.md
+
+`@rjsf/validator-ata` used to fill in a `default` before validating, so a required field the user cleared passed, and now it fails as in `@rjsf/validator-ajv8`. Expect the error, put the value in the data, or set `useDefaults: true` in `ataOptionsOverrides`.
+
+#### Detect
+
+- In your schema: a property listed in `required` that has a `default`.
+- The error `must have required property` when the user clears such a field and submits, where the form submitted without the value before. With `liveValidate` it shows as soon as the field is cleared. The browser blocks the submit first where the input is natively `required`, so look for it under `noHtml5Validate` and for widgets with no native `required`.
+- The same error for data the form does not fill defaults into, such as data your code passes to `validateFormData()` or `isValid()`, or a form whose `defaultFormStateBehavior` sets `emptyObjectFields: 'skipDefaults'`.
+- In your schema: a `default` inside an `if`, or inside an `anyOf` or `oneOf` option. The form shows another branch or picks another option for data that lacks the value.
+- In your build: `compileSchemaValidators(` or `compileSchemaValidatorsCode(` from `@rjsf/validator-ata` with `useDefaults: true` in `ataOptionsOverrides`. It logs a warning that `ataOptionsOverrides.useDefaults` cannot be carried into a precompiled validator.
+
+#### Change
+
+`ata-validator` fills in defaults unless told not to, and 6.x left that on. The validator filled in a copy, so the data passed validation while `onSubmit` received it without the value. `@rjsf/validator-ata` now sets `useDefaults: false`, so data is validated as it is, as `@rjsf/validator-ajv8` does. The same holds where the form checks data against an `if` or an `anyOf` or `oneOf` option: a `default` there no longer counts as the value.
+
+A `Form` fills in defaults itself when it mounts, so a field shows the error only once the user clears it. If the field may be left empty, remove it from `required`. For data from elsewhere, fill in the value before validating. To have the validator accept the missing property again, turn the option back on:
+
+```diff
+-const validator = customizeValidator();
++const validator = customizeValidator({ ataOptionsOverrides: { useDefaults: true } });
+```
+
+A precompiled validator has no such option. One compiled with `useDefaults: true` wrote the defaults into the data it was given, and `compileSchemaValidators()` and `compileSchemaValidatorsCode()` now ignore the option. Remove it, and fill in the value before validating.
+
+#### Verify
+
+- Data that holds every required property validates as before.
+- Clearing a required field that has a `default` and submitting shows its `required` error.
+- A form whose schema has a `default` inside an `if` or an `anyOf` or `oneOf` option shows the branch or option you expect before the user fills in the field.
+- Compiling a precompiled validator logs no warning about `useDefaults`.
 
 ### An ata extra schema whose only $id is a fragment fails validation
 
@@ -11480,7 +11545,9 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 
 #### Detect
 
-- Selectors in your CSS or tests for `has-error`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
+- Selectors for `list-inline` or `list-inline-item` aimed at the date parts of an `alt-date` or `alt-datetime` widget in `@rjsf/core` or `@rjsf/shadcn`. Rules for your own lists stay.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -11488,7 +11555,7 @@ Core's marker classes now carry the `rjsf-` prefix, field state is a `data-inval
 
 Every marker class core renders carries the `rjsf-` prefix. Rename the unprefixed ones in your selectors:
 
-```diff
+```diff codemod
 -.field-description,
 -.error-detail {
 +.rjsf-field-description,
@@ -11510,7 +11577,9 @@ The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a 
 
 `TitleField` renders a `<div class="rjsf-title">` where it heads no `<fieldset>`, as in a layout grid's header. Aim a `legend` selector for that title at `.rjsf-title`.
 
-The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/fluentui-rc`, `@rjsf/mui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md) and [shadcn](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md).
+Core's `AltDateWidget` lists its date parts in a `<ul class="rjsf-alt-date-list">`, without `list-inline` on the list or `list-inline-item` on its items. `@rjsf/shadcn` renders the same list. Aim a selector for the list at `.rjsf-alt-date-list`, and one for its items at `.rjsf-alt-date-list > li`.
+
+The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md) and [shadcn](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shadcn-renders-core-templates.md).
 
 Update snapshots after renaming selectors.
 
