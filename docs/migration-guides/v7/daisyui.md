@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/daisyui
 
-> Every v7 breaking change that applies to a user of `@rjsf/daisyui`: the entries for `@rjsf/daisyui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 338 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/daisyui`: the entries for `@rjsf/daisyui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 339 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -11714,6 +11714,7 @@ A custom field that draws its own label and description gets both a second time 
 - uses: `markup`
 - schema: `any`
 - affects: `appearance`, `experience`
+- codemod: `css-classes`
 - related: [daisyui-date-picker-trigger-and-popup-markup-changed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md), [daisyui-custom-group-widgets-use-get-group-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-custom-group-widgets-use-get-group-props.md), [object-and-array-groups-have-role-group](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-and-array-groups-have-role-group.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-field-label-and-widget-markup-changed.md
 
@@ -11802,6 +11803,7 @@ daisyUI's `RatingWidget` and `ToggleWidget` now read `size` and `color` only as 
 - uses: `markup`
 - schema: `any`
 - affects: `appearance`, `experience`
+- codemod: `css-classes`
 - related: [daisyui-custom-buttons-add-btn-class](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-custom-buttons-add-btn-class.md), [daisyui-file-widget-ignores-multiple-option](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-file-widget-ignores-multiple-option.md), [daisyui-checkboxes-need-presentation](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-checkboxes-need-presentation.md), [themes-from-generators-need-generate-class-map](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/themes-from-generators-need-generate-class-map.md), [theme-copies-of-core-templates-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-copies-of-core-templates-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md
 
@@ -11811,7 +11813,7 @@ daisyUI's `RatingWidget` and `ToggleWidget` now read `size` and `color` only as 
 
 - CSS, tests or snapshots that select `form-control` around an input rendered by `@rjsf/daisyui`.
 - Selectors for the theme's old marker classes: `rjsf-field-error-template`, `rjsf-field-help-template`, `description-field`, `error-list` or `btn-add`.
-- Selectors for `label-text` on a radio or checkboxes option, or for the `<fieldset>` around an array item.
+- Selectors for `label-text` on a radio or checkboxes option, such as `.radio + .label-text`, or for the `<fieldset>` around an array item.
 - Tests that find a field's errors by an `id` on a wrapper, or that look for Font Awesome icons in the add, remove, copy, move or clear buttons.
 - Snapshot tests of a daisyUI form, which fail on the new markup.
 - A field with `ui:widget: 'textarea'` and no `ui:options.rows`, which is shorter on the page.
@@ -11824,17 +11826,44 @@ The removed components' `form-control` wrappers are gone. daisyUI 5 has no such 
 
 Rename the old marker classes in your CSS and tests:
 
+```diff codemod
+-.rjsf-field-error-template,
+-.rjsf-field-help-template,
+-.description-field,
+-.error-list,
+-.btn-add {
++.rjsf-error-detail,
++.rjsf-field-help,
++.rjsf-field-description,
++.rjsf-errors,
++.rjsf-btn-add {
+```
+
+Two of them sit on another element. `rjsf-error-detail` is on the `<ul>` itself, where `rjsf-field-error-template` was on the `<div>` around it, and `rjsf-field-description` has no `<div>` inside it:
+
 ```diff
--.rjsf-field-error-template
+-.rjsf-field-error-template ul
 +.rjsf-error-detail
--.rjsf-field-help-template
-+.rjsf-field-help
--.description-field
+-.description-field > div
 +.rjsf-field-description
--.error-list
-+.rjsf-errors
--.btn-add
-+.rjsf-btn-add
+```
+
+An array's description has `rjsf-field-description` too, where it had no marker class. Add `:not(.array-field-template > *)` to a rule that should leave those out.
+
+The `<div>` around the errors' `<ul>` has no class in v7. A selector that names it as a child or a sibling finds it by the list inside it:
+
+```diff
+-.field-template > .rjsf-field-error-template
++.field-template > div:has(> .rjsf-error-detail)
+```
+
+A field with no errors renders neither element, where v6 rendered both empty. A rule that keeps room for the errors, such as a `min-height` on `.rjsf-field-error-template`, no longer does so for a field without them, and `:has(.rjsf-error-detail)` finds only the fields with errors. Put the space on `.field-template` instead.
+
+The form's error list has a heading before its `<ul>`, whose title has `text-red-600` as the `<ul>` does, so name the `<ul>` by its tag where a selector finds it by its place or that class:
+
+```diff
+-.error-list > :first-child
++.rjsf-errors > ul
 ```
 
 The text of a radio or checkboxes option is a plain `<span>`, and an array item is a `<div class="rjsf-array-item">` in place of a `<fieldset>`:
@@ -11842,9 +11871,13 @@ The text of a radio or checkboxes option is a plain `<span>`, and an array item 
 ```diff
 -.radio + .label-text
 +.radio + span
+-.checkbox + .label-text
++.rjsf-checkboxes .checkbox + span
 -.rjsf-array-item-list fieldset
 +.rjsf-array-item-list .rjsf-array-item
 ```
+
+`.checkbox + .label-text` now matches the label of a single checkbox, whose input v6 put in a `<div>` of its own, so name `.rjsf-checkboxes` to style the options alone.
 
 A field's errors carry its error `id` on the `<ul>` itself, as in `ul#root_x__error`.
 
@@ -11904,6 +11937,7 @@ The core id changes are in [Some rendered ids change so they cannot collide or s
 - uses: `ui-schema`, `markup`
 - schema: `any`
 - affects: `appearance`
+- codemod: `css-classes`
 - related: [daisyui-wrap-if-additional-template-applies-style](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-wrap-if-additional-template-applies-style.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-ui-class-names-and-style-on-field-wrapper.md
 
@@ -13975,6 +14009,61 @@ Point a child selector at the new `div`, as in `[role="group"] > ...`. A test ca
 
 - Each object and array container is found by `getByRole('group', { name })` with its title.
 - Snapshots gain the group element or its `role` and `id`; update them.
+
+### Option names given by position count the options of every if branch
+
+- packages: `@rjsf/core`
+- uses: `ui-schema`
+- schema: `enums`, `any-of-one-of`
+- affects: `experience`, `data`
+- related: [field-holding-no-value-shows-neither-if-branch](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-holding-no-value-shows-neither-if-branch.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/positional-option-names-count-every-if-branch.md
+
+A `ui:enumNames` list, or `oneOf`/`anyOf` `uiSchema` entries, named the options of the one `then` or `else` a field showed, and now name those of both in order. List a name for every option, or key `ui:enumNames` by value.
+
+#### Detect
+
+- In your schema: a field, or the `items` of a multi-select, with no `enum`, `oneOf` or `anyOf` of constants of its own, whose `if` has a `then` and `else` that list its values.
+- In that schema: no `type`, or one that allows a boolean, an object or an array. A field of any other `type`, such as a string, shows no select of values only its branches list, since [a field holding no value shows neither branch of its if](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-holding-no-value-shows-neither-if-branch.md).
+- In your `uiSchema`: a `ui:enumNames` list, or a `oneOf` or `anyOf` list of entries with a `ui:title`, for that field or those `items`.
+- On the rendered page: an option labelled with the name of another, or one at the end of the list that shows its value.
+
+#### Change
+
+Such a select used to offer the options of one branch, and read the names from the start of the list for that branch. It now offers the options of every branch, so the names count through all of them, in the order the schema writes the branches ([#6196](https://github.com/rjsf-team/react-jsonschema-form/pull/6196)). An option a branch lists counts even where the select leaves it out because its value takes the other branch, and one that two branches list counts once. On a boolean, a `ui:enumNames` list names `true` first and `false` second, unless one branch's `enum` lists both. `oneOf` or `anyOf` entries on a boolean name the options of the branch `true` takes first, then those of the branch `false` takes, whichever of them is the `then`.
+
+With this schema, `['Ex', 'Why']` named `x` and `y`. It now names `a` and `x`, so picking Why stores `x` where it stored `y`:
+
+```json
+{
+  "if": { "const": "a" },
+  "then": { "enum": ["a"] },
+  "else": { "enum": ["x", "y"] }
+}
+```
+
+Name the options of every branch, in order:
+
+```diff
+ const uiSchema = {
+-  letter: { 'ui:enumNames': ['Ex', 'Why'] },
++  letter: { 'ui:enumNames': ['A', 'Ex', 'Why'] },
+ };
+```
+
+For string, number and boolean `enum` values, a map names each by its value, whichever branch lists it:
+
+```ts
+const uiSchema = {
+  letter: { 'ui:enumNames': { a: 'A', x: 'Ex', y: 'Why' } },
+};
+```
+
+Each keyword is counted on its own: `ui:enumNames` names only `enum` values, and an `anyOf` or `oneOf` entry names only an option of that keyword.
+
+#### Verify
+
+- Each option shows its own name, and picking it stores the value that name stands for.
 
 ### An open daisyUI or shadcn select list is named by the field's label
 
