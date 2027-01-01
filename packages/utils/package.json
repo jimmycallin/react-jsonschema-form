@@ -34,7 +34,7 @@
     "fast-equals": "^6.4.4"
   },
   "devDependencies": {
-    "deep-freeze-es6": "^5.0.0"
+    "deep-freeze-es6": "^7.0.0"
   },
   "publishConfig": {
     "access": "public"

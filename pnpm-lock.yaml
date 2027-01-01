@@ -854,8 +854,8 @@ importers:
         version: 19.3.1
     devDependencies:
       deep-freeze-es6:
-        specifier: ^5.0.0
-        version: 5.0.0
+        specifier: ^7.0.0
+        version: 7.0.0
 
   packages/validator-ajv8:
     dependencies:
@@ -7308,9 +7308,9 @@ packages:
     resolution: {integrity: sha512-LOHxIOaPYdHlJRtCQfDIVZtfw/ufM8+rVj649RIHzcm/vGwQRXFt6OPqIFWsm2XEMrNIEtWR64sY1LEKD2vAOA==}
     engines: {node: '>=4.0.0'}
 
-  deep-freeze-es6@5.0.0:
-    resolution: {integrity: sha512-ovTuOE+wULT/D4E9RyRAEc2T4siqbhkw1Ak7OzfnfrI8wemiZzbvuAzIt6g0ciLggySPgMLJD91NyDoaI2WJnA==}
-    engines: {node: '>=22.18.0'}
+  deep-freeze-es6@7.0.0:
+    resolution: {integrity: sha512-yWmJU3lJry1nkffYz3sYXYYJ0JAgHhzrPEpfkBcJf5UVccx5snq1rMDjOE9x0N0E4IMuk0EcS8UXga4Q0+Lefw==}
+    engines: {node: ^24.24.0 || >=26.15.0}
 
   deepmerge@4.3.1:
     resolution: {integrity: sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==}
@@ -19342,7 +19342,7 @@ snapshots:
 
   deep-extend@0.6.0: {}
 
-  deep-freeze-es6@5.0.0: {}
+  deep-freeze-es6@7.0.0: {}
 
   deepmerge@4.3.1: {}
 
