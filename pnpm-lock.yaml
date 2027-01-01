@@ -576,8 +576,8 @@ importers:
         specifier: ^9.6.0
         version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@mui/x-date-pickers':
-        specifier: 9.19.0
-        version: 9.19.0(e9676c6bb37e3241cc80d2473d6f066b)
+        specifier: 9.20.0
+        version: 9.20.0(e9676c6bb37e3241cc80d2473d6f066b)
       '@rjsf/core':
         specifier: workspace:^
         version: link:../core
@@ -627,8 +627,8 @@ importers:
         specifier: ^9.6.0
         version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@mui/x-date-pickers':
-        specifier: ^9.19.0
-        version: 9.19.0(e9676c6bb37e3241cc80d2473d6f066b)
+        specifier: ^9.20.0
+        version: 9.20.0(e9676c6bb37e3241cc80d2473d6f066b)
       '@rjsf/antd':
         specifier: workspace:^
         version: link:../antd
@@ -3653,8 +3653,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/x-date-pickers@9.19.0':
-    resolution: {integrity: sha512-lWYm4nzKpFe2Q1UPQxcTKGOo4ycqoHsak/h/sqnOMqAFxuM+e9IbwW/OBX7hyEqqFnjhTlqCtLFYjZs+d+AkFg==}
+  '@mui/x-date-pickers@9.20.0':
+    resolution: {integrity: sha512-4ZxWPf79VLsEkOKA7D0aRwQlQdvAA753cdwXx6N+X/FvO8Fadw2Mfx3ita9QN3VT1n9b3zfUNf9qNUosQQ52xA==}
     peerDependencies:
       '@emotion/react': ^11.9.0
       '@emotion/styled': ^11.8.1
@@ -15776,7 +15776,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
-  '@mui/x-date-pickers@9.19.0(e9676c6bb37e3241cc80d2473d6f066b)':
+  '@mui/x-date-pickers@9.20.0(e9676c6bb37e3241cc80d2473d6f066b)':
     dependencies:
       '@babel/runtime': 8.1.7
       '@mui/material': 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
